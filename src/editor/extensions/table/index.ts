@@ -56,6 +56,32 @@ function $decorateTableCellNodeDOM(node: TableCellNode, dom: HTMLElement) {
   dom.style.writingMode = $getTableCellWritingMode(node);
 }
 
+/**
+ * @lexical/table's TableCellNode.exportDOM writes a set of inline styles onto every
+ * exported cell — a black border, a 75px default width, `vertical-align: top`,
+ * `text-align: start` and a gray header background. Those are editor styling, not
+ * node state, so the export only carries the states that were actually set on the
+ * cell (its own width, background, vertical alignment, and the matheditor text color
+ * and writing mode). Column widths survive the round trip through the table's
+ * colgroup, not through the cells.
+ */
+function $exportTableCellStateStyles(node: TableCellNode, element: HTMLElement) {
+  const verticalAlign = node.getVerticalAlign();
+  if (verticalAlign === "middle" || verticalAlign === "bottom") {
+    element.style.verticalAlign = verticalAlign;
+  }
+  const backgroundColor = node.getBackgroundColor();
+  if (backgroundColor) {
+    element.style.backgroundColor = backgroundColor;
+  }
+  const color = $getTableCellColor(node);
+  if (color) element.style.color = color;
+  const writingMode = $getTableCellWritingMode(node);
+  if (writingMode) element.style.writingMode = writingMode;
+  const width = node.getWidth();
+  if (width) element.style.width = `${width}px`;
+}
+
 export const TableExtension = defineExtension({
   name: "table",
   dependencies: [
@@ -122,11 +148,13 @@ export const TableExtension = defineExtension({
         if (!isHTMLElement(element)) {
           return output;
         }
+        // drop the hard-coded defaults @lexical/table exports, keep only the state styles
+        element.removeAttribute("style");
+        $exportTableCellStateStyles(node, element);
         const color = $getTableCellColor(node);
         if (color) element.dataset.color = color;
         const writingMode = $getTableCellWritingMode(node);
         if (writingMode) element.dataset.writingMode = writingMode;
-        $decorateTableCellNodeDOM(node, element);
         // linkedom does not implement setting colSpan and rowSpan
         if (node.getColSpan() > 1) element.setAttribute("colspan", node.getColSpan().toString());
         if (node.getRowSpan() > 1) element.setAttribute("rowspan", node.getRowSpan().toString());
