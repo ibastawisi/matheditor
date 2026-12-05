@@ -2,9 +2,9 @@
 import { useAppStore } from "@/store";
 import { DocumentUpdateInput, User, UserDocument } from "@/types";
 import { CloudOff, ContentCopy, Share } from "@mui/icons-material";
-import { IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Tabs, Tab, FormControl, FormLabel, FormControlLabel, Checkbox, FormHelperText, Slider, RadioGroup, Radio, useMediaQuery, ListItemIcon, ListItemText, MenuItem, Select, Typography, Switch } from "@mui/material";
+import { IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Tabs, Tab, FormControl, FormLabel, FormControlLabel, FormHelperText, useMediaQuery, ListItemIcon, ListItemText, MenuItem, Select, Typography, Switch } from "@mui/material";
 import UsersAutocomplete from "../User/UsersAutocomplete";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import useFixedBodyScroll from "@/hooks/useFixedBodyScroll";
 import UploadDocument from "./Upload";
@@ -34,29 +34,18 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
   const searchParams = useSearchParams();
   const [format, setFormat] = useState(cloudDocument?.collab ? "edit" : "view");
   const [revision, setRevision] = useState(searchParams.get("v") || (cloudDocument?.head ?? null));
-  const shareFormRef = useRef<HTMLFormElement>(null);
 
-  function getShareUrl(formdata: FormData) {
+  function getShareUrl() {
     const url = new URL(window.location.origin);
     url.pathname = `/${format}/${handle || id}`;
     if (revision && revision !== cloudDocument?.head) url.searchParams.append("v", revision);
-    if (format === "pdf") {
-      url.pathname += ".pdf";
-      const scale = formdata.get("scale") as string;
-      const landscape = formdata.get("landscape") as string;
-      const format = formdata.get("format") as string;
-      scale !== "1" && url.searchParams.append("scale", scale);
-      landscape !== "false" && url.searchParams.append("landscape", landscape);
-      format !== "a4" && url.searchParams.append("format", format);
-    }
+    if (format === "pdf") url.pathname += ".pdf";
     if (format === "docx") url.pathname += ".docx";
     return url;
   }
 
   const copyLink = async () => {
-    const shareForm = shareFormRef.current;
-    if (!shareForm) return;
-    const url = getShareUrl(new FormData(shareForm));
+    const url = getShareUrl();
     try {
       await navigator.clipboard.writeText(url.toString());
       enqueueSnackbar("Link Copied to Clipboard");
@@ -67,9 +56,8 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
 
   const handleShare = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const formdata = new FormData(event.currentTarget);
     if (!isCloud) return enqueueSnackbar("Document is not saved to the cloud", { description: "Please save document to the cloud first" });
-    const url = getShareUrl(formdata);
+    const url = getShareUrl();
     const shareData = { title: name, url: url.toString() };
     onClose?.();
     await navigator.share(shareData);
@@ -176,34 +164,6 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
           />
           {isPrivate && <FormHelperText>Private documents can not be shared as PDF</FormHelperText>}
         </FormControl>
-        <FormControl fullWidth disabled={isPrivate}>
-          <FormLabel>Scale</FormLabel>
-          <Slider
-            name='scale'
-            aria-label="scale"
-            defaultValue={1}
-            valueLabelDisplay="auto"
-            step={0.1}
-            marks
-            min={0.1}
-            max={2}
-            disabled={isPrivate}
-          />
-        </FormControl>
-        <FormControl fullWidth disabled={isPrivate}>
-          <FormLabel>Orientation</FormLabel>
-          <RadioGroup row aria-label="orientation" name="landscape" defaultValue="false">
-            <FormControlLabel value="false" control={<Radio />} label="Portrait" />
-            <FormControlLabel value="true" control={<Radio />} label="Landscape" />
-          </RadioGroup>
-        </FormControl>
-        <FormControl fullWidth disabled={isPrivate}>
-          <FormLabel>Size</FormLabel>
-          <RadioGroup row aria-label="size" name="format" defaultValue="a4">
-            <FormControlLabel value="letter" control={<Radio />} label="Letter" />
-            <FormControlLabel value="a4" control={<Radio />} label="A4" />
-          </RadioGroup>
-        </FormControl>
       </Box>}
       {formats.includes("docx") && format === "docx" && <Box sx={sectionSx}>
         <FormControl fullWidth sx={{ gap: 1, mb: 2 }} disabled={isPrivate}>
@@ -243,7 +203,7 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
   </>;
 
   if (variant === 'dialog') return (
-    <Box component="form" onSubmit={handleShare} ref={shareFormRef} sx={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%" }}>
+    <Box component="form" onSubmit={handleShare} sx={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%" }}>
       <DialogTitle>Share Document</DialogTitle>
       <DialogContent>{fields}</DialogContent>
       <DialogActions>
@@ -253,7 +213,7 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
     </Box>
   );
 
-  return <Box component="form" onSubmit={handleShare} ref={shareFormRef}>{fields}</Box>;
+  return <Box component="form" onSubmit={handleShare}>{fields}</Box>;
 }
 
 const ShareDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'iconbutton', closeMenu?: () => void }> = ({ userDocument, variant = 'iconbutton', closeMenu }) => {

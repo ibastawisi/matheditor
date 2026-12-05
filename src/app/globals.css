@@ -232,6 +232,12 @@ body.fullscreen {
     display: none !important;
   }
 
+  .editor-container:has(.Pages__host) {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+
   .editor-input,
   .document-container {
     padding-bottom: 0 !important;

@@ -358,5 +358,5 @@
 
 @page {
   size: var(--page-width) var(--page-height);
-  margin: var(--page-margin-top) var(--page-margin-right) var(--page-margin-bottom) var(--page-margin-left);
+  margin: var(--page-margin-top, 0.4in) var(--page-margin-right, 0.4in) var(--page-margin-bottom, 0.4in) var(--page-margin-left, 0.4in);
 }

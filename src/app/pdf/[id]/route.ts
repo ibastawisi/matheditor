@@ -9,10 +9,10 @@ export async function GET(request: Request) {
     if (!handle) throw new Error("No handle provided");
     const document = await findUserDocument(handle, revision);
     if (!document || document.private) throw new Error("Document not found");
-    if (!revision) url.searchParams.set('v', document.head);
-    url.pathname = `/api/pdf/${handle}`;
-    if (url.hostname === 'localhost') url.protocol = 'http:';
-    const response = await fetch(url.toString(), { cache: 'force-cache', next: { tags: ['pdf'] } });
+    const apiUrl = new URL(`/api/pdf/${handle}`, url.origin);
+    apiUrl.searchParams.set('v', revision || document.head);
+    if (apiUrl.hostname === 'localhost') apiUrl.protocol = 'http:';
+    const response = await fetch(apiUrl.toString(), { cache: 'force-cache', next: { tags: ['pdf'] } });
     if (!response.ok) throw new Error("Couldn't generate PDF");
     return new Response(response.body, {
       status: response.status,
