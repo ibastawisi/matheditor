@@ -1,6 +1,14 @@
-torch
-pix2text>=1.1,<1.2
-rapidocr<3.10
-fastapi
-uvicorn
-python-multipart
+# torch and torchvision are installed separately by the Dockerfile from the
+# CPU-only PyTorch index — keep them out of this file so pip can never pick
+# the multi-GB CUDA stack from PyPI.
+#
+# Versions are pinned to the set verified in production. With unpinned deps
+# the pip resolver backtracks through dozens of candidate versions on every
+# rebuild (minutes of metadata downloads) and breaks whenever a new release
+# conflicts — e.g. a fresh torch release stalled a whole deploy.
+pix2text==1.1.7
+rapidocr==3.9.2
+transformers==4.57.6
+fastapi==0.141.1
+uvicorn==0.54.0
+python-multipart==0.0.32

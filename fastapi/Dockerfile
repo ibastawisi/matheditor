@@ -6,7 +6,12 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+# torch/torchvision come from the CPU-only index via --index-url, so the CUDA
+# build on PyPI is never a candidate; everything else installs from PyPI.
+RUN pip install --no-cache-dir \
+      torch==2.14.0+cpu torchvision==0.29.0+cpu \
+      --index-url https://download.pytorch.org/whl/cpu \
+  && pip install --no-cache-dir -r requirements.txt
 
 COPY server.py .
 EXPOSE 8000
