@@ -24,11 +24,24 @@ export function registerPrintHandlers(layout: PagesLayout): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
   const rootStyle = doc.documentElement.style;
-  return registerEventListeners(win, {
-    afterprint: () => {
-      for (const prop of ROOT_PROPS) rootStyle.removeProperty(prop);
-    },
+  let applied = false;
+  const clear = () => {
+    if (!applied) return;
+    applied = false;
+    for (const prop of ROOT_PROPS) rootStyle.removeProperty(prop);
+  };
+  const unregister = registerEventListeners(win, {
+    afterprint: clear,
     beforeprint: () => {
+      // a hidden layout (such as the editor behind the diff view or handoff
+      // skeleton) must not overwrite the visible document's page size
+      if (
+        host.getClientRects().length === 0 ||
+        host.closest("[inert]") !== null ||
+        win.getComputedStyle(host).visibility !== "visible"
+      ) {
+        return;
+      }
       // layout writes wait for the next frame; printing straight after an
       // edit must not print the layout from before it
       layout.flush();
@@ -41,6 +54,11 @@ export function registerPrintHandlers(layout: PagesLayout): () => void {
       rootStyle.setProperty("--page-margin-right", "0px");
       rootStyle.setProperty("--page-margin-bottom", "0px");
       rootStyle.setProperty("--page-margin-left", "0px");
+      applied = true;
     },
   });
+  return () => {
+    unregister();
+    clear();
+  };
 }

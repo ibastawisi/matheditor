@@ -7,6 +7,7 @@ import { computeGeometry, resolveSlotVariant } from "./geometry";
 import { PAGE_SLOT_ATTRIBUTE, PAGE_VARIANT_ATTRIBUTE, parsePageSetupFromHtml } from "./html";
 import { PAGES_CSS, PagesLayout, type PagesLayoutSlotProvider } from "./layout";
 import { writeCountersIntoDOM } from "./nodes";
+import { registerPrintHandlers } from "./print";
 import type { PageSetup, PageSlotKind, SlotHeights } from "./types";
 import { CodeGutters } from "@/editor/extensions/code/gutter";
 import theme from "@/editor/theme";
@@ -194,9 +195,11 @@ export function StaticPages({ html, containerRef }: {
     for (const template of templates) template.remove();
     const layout = new PagesLayout(null, root, { gap: PAGE_GAP });
     const slots = new StaticPageSlots(layout, pageSetup, slotTemplates);
+    const unregisterPrint = registerPrintHandlers(layout);
     layout.setPageSetup(pageSetup);
     layout.flush({ zoom: true });
     return () => {
+      unregisterPrint();
       slots.dispose();
       layout.dispose();
     };
