@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
 import Playground from "@/components/Playground";
-import { findUserDocument } from "@/repositories/document";
-import { findRevisionHtml } from "@/app/api/utils";
-
-export const dynamic = 'force-dynamic';
+import playgroundTemplate from "@/components/Playground/playground.json";
+import type { EditorDocument } from "@/types";
+import { generateServerHtml } from "@/editor/utils/generateServerHtml";
 
 export const metadata: Metadata = {
   title: "Playground",
   description: 'Test drive the editor',
 }
 
+const document = playgroundTemplate as unknown as EditorDocument;
+
 const page = async () => {
-  const document = await findUserDocument("playground");
-  if (!document) return <Playground />;
-  const revisionId = document.head;
-  const html = await findRevisionHtml(revisionId);
-  if (html === null) return <Playground />;
+  const html = await generateServerHtml(document.data);
   return <Playground html={html} />
 }
 
