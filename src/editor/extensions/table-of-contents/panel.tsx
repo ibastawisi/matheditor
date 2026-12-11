@@ -30,14 +30,57 @@ export function TableOfContentsPanel({ items, getElement, onNavigate }: {
 
   // the section being read: the last heading above the top third of the screen
   useEffect(() => {
-    let current = items[0]?.key ?? null;
-    for (const item of items) {
-      const element = getElement(item.key);
-      if (!element) continue;
-      if (element.getBoundingClientRect().top > window.innerHeight / 3) break;
-      current = item.key;
+    if (items.length === 0) {
+      setActiveKey(null);
+      return;
     }
-    setActiveKey(current);
+
+    const update = () => {
+      const threshold = window.innerHeight / 3;
+      const scroller = document.scrollingElement ?? document.documentElement;
+      const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= scroller.scrollHeight - 2;
+      let current: string | null = null;
+      let firstVisible: string | null = null;
+      let lastVisible: string | null = null;
+      for (const item of items) {
+        const element = getElement(item.key);
+        if (!element || element.getClientRects().length === 0) continue;
+        firstVisible ??= item.key;
+        lastVisible = item.key;
+        if (!atBottom && element.getBoundingClientRect().top > threshold) break;
+        current = item.key;
+      }
+      setActiveKey(atBottom && lastVisible ? lastVisible : current ?? firstVisible ?? items[0].key);
+    };
+
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(schedule, { rootMargin: "0px 0px -67% 0px" });
+      for (const item of items) {
+        const element = getElement(item.key);
+        if (element) observer.observe(element);
+      }
+    }
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      observer?.disconnect();
+    };
   }, [items, getElement]);
 
   // the heading is scrolled to by its key, as headings can share a text
