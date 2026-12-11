@@ -169,7 +169,6 @@ export function ToolbarComponent() {
   }, [editor]);
 
   const toolbarTrigger = useScrollTrigger({
-    disableHysteresis: true,
     threshold: 32,
   });
 

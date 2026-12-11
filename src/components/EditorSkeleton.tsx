@@ -11,7 +11,6 @@ const Highlight = () => <SvgIcon viewBox='0 -960 960 960' fontSize='small'>
 
 export const EditorSkeleton: React.FC<{ html: string }> = ({ html }) => {
   const toolbarTrigger = useScrollTrigger({
-    disableHysteresis: true,
     threshold: 32,
   });
   useEffect(() => {
