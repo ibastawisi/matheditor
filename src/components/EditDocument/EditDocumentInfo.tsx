@@ -82,6 +82,17 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   }
 
   const tocTop = localDocument ? Math.floor(titleHeight ?? 0) : 0;
+  const stickyHeaderSx = {
+    display: 'flex',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    position: 'sticky',
+    top: 0,
+    zIndex: 2,
+    py: 1,
+    bgcolor: 'background.paper',
+    backgroundImage: 'var(--Paper-overlay)',
+  } as const;
 
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
@@ -155,17 +166,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
       {editor && <>
-        <Box sx={{
-          display: 'flex',
-          alignItems: 'center',
-          alignSelf: 'stretch',
-          position: 'sticky',
-          top: tocTop,
-          zIndex: 1,
-          py: 1,
-          bgcolor: 'background.paper',
-          backgroundImage: 'var(--Paper-overlay)',
-        }}>
+        <Box sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
           <Toc sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
@@ -178,7 +179,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const revisionsTab = (
     <Grid container spacing={1}>
-      <Grid size={{ xs: 12 }} sx={{ display: 'flex', alignItems: 'center' }}>
+      <Grid size={{ xs: 12 }} sx={stickyHeaderSx}>
         <History sx={{ mr: 1 }} />
         <Typography component="h3" variant="h6">Revisions</Typography>
         <Button sx={{ ml: 'auto' }} onClick={toggleDiffView} disabled={!isDiffViewOpen && documentRevisions.length === 0} endIcon={isDiffViewOpen ? <Close /> : <Compare />}>
@@ -192,21 +193,21 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const showDocumentSettings = !!(userDocument && isAuthor);
   const settingsTab = (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {showDocumentSettings && <>
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      {showDocumentSettings && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box sx={stickyHeaderSx}>
           <Settings sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Document</Typography>
         </Box>
         <EditDocumentForm userDocument={userDocument} />
-      </>}
-      {showDocumentSettings && editor && <Divider flexItem sx={{ my: 2 }} />}
-      {editor && <>
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+      </Box>}
+      {showDocumentSettings && editor && <Divider flexItem sx={{ mt: 2, mb: 1 }} />}
+      {editor && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box sx={stickyHeaderSx}>
           <Description sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Page</Typography>
         </Box>
         <PageSetupSidebar editor={editor} onClose={() => toggleDrawer(false)} />
-      </>}
+      </Box>}
     </Box>
   );
 
@@ -218,11 +219,13 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   });
   tabs.push({
     value: "revisions", label: "Revisions", icon: <History />,
-    badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab
+    badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab,
+    sx: { pt: 0 },
   });
   if (userDocument) tabs.push({ value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> });
   if (editor || showDocumentSettings) tabs.push({
-    value: "settings", label: "Settings", icon: <Settings />, content: settingsTab
+    value: "settings", label: "Settings", icon: <Settings />, content: settingsTab,
+    sx: { pt: 0 },
   });
 
   return (
