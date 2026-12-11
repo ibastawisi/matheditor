@@ -20,6 +20,7 @@ import { useMeasure } from '@/hooks/useMeasure';
 
 export default function EditDocumentInfo({ editorRef, editor, documentId }: { editorRef: RefObject<LexicalEditor | null>, editor: LexicalEditor | null, documentId: string }) {
   const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
+  const [tocHeaderRef, { height: tocHeaderHeight }] = useMeasure<HTMLDivElement>();
   const setDiff = useAppStore(state => state.setDiff);
   const createLocalRevision = useAppStore(state => state.createLocalRevision);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
@@ -82,6 +83,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   }
 
   const tocTop = localDocument ? Math.floor(titleHeight ?? 0) : 0;
+  const tocScrollMarginTop = tocTop + Math.ceil(tocHeaderHeight ?? 0);
   const stickyHeaderSx = {
     display: 'flex',
     alignItems: 'center',
@@ -166,12 +168,12 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
       {editor && <>
-        <Box sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
+        <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
           <Toc sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
         <Box sx={{ alignSelf: 'stretch' }}>
-          <EditorTableOfContentsPanel editor={editor} onNavigate={() => toggleDrawer(false)} />
+          <EditorTableOfContentsPanel editor={editor} onNavigate={() => toggleDrawer(false)} scrollMarginTop={tocScrollMarginTop} />
         </Box>
       </>}
     </Box>

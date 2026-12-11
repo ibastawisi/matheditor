@@ -19,6 +19,7 @@ import { useMeasure } from '@/hooks/useMeasure';
 
 export default function ViewDocumentInfo({ cloudDocument, user, container }: { cloudDocument: CloudDocument, user?: User, container: HTMLElement | null }) {
   const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
+  const [tocHeaderRef, { height: tocHeaderHeight }] = useMeasure<HTMLDivElement>();
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
   const search = useStaticSearch(container);
   useSearchShortcut(!!search);
@@ -47,6 +48,7 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
   const showRevisionsBadge = revisionsBadgeContent > 1;
 
   const tocTop = Math.floor(titleHeight ?? 0);
+  const tocScrollMarginTop = tocTop + Math.ceil(tocHeaderHeight ?? 0);
 
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
@@ -110,7 +112,7 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
         {isEditable && <Button variant="outlined" component={RouterLink} prefetch={false} href={`/edit/${handle}`} startIcon={<Edit />}>Edit</Button>}
       </Box>
       {container && <>
-        <Box sx={{
+        <Box ref={tocHeaderRef} sx={{
           display: 'flex',
           alignItems: 'center',
           alignSelf: 'stretch',
@@ -125,7 +127,7 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
         <Box sx={{ alignSelf: 'stretch' }}>
-          <StaticTableOfContentsPanel container={container} onNavigate={() => toggleDrawer(false)} />
+          <StaticTableOfContentsPanel container={container} onNavigate={() => toggleDrawer(false)} scrollMarginTop={tocScrollMarginTop} />
         </Box>
       </>}
     </Box>

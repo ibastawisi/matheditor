@@ -29,10 +29,10 @@ export function getStaticHeadings(root: HTMLElement): (TableOfContentsItem & { e
 }
 
 /** The headings of the document rendered in `container`, which does not change once rendered */
-export function StaticTableOfContentsPanel({ container, onNavigate }: { container: HTMLElement; onNavigate?: () => void }) {
+export function StaticTableOfContentsPanel({ container, onNavigate, scrollMarginTop }: { container: HTMLElement; onNavigate?: () => void; scrollMarginTop?: number }) {
   const headings = useMemo(() => getStaticHeadings(container), [container]);
   const getElement = useCallback((key: string) => headings.find((heading) => heading.key === key)?.element ?? null, [headings]);
-  return <TableOfContentsPanel items={headings} getElement={getElement} onNavigate={onNavigate} />;
+  return <TableOfContentsPanel items={headings} getElement={getElement} onNavigate={onNavigate} scrollMarginTop={scrollMarginTop} />;
 }
 
 export default StaticTableOfContentsPanel;
