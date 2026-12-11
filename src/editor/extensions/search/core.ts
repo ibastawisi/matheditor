@@ -193,12 +193,12 @@ export function createSearch<T>(source: SearchSource<T>) {
 
   /** Target match index from the URL while waiting for document content to load */
   let pendingMatch: number | null = null;
-  let pendingScroll = false;
+  let pendingScroll: ScrollBehavior | null = null;
   let scrollFrame = 0;
 
   const clearPending = () => {
     pendingMatch = null;
-    pendingScroll = false;
+    pendingScroll = null;
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;
   };
@@ -206,12 +206,13 @@ export function createSearch<T>(source: SearchSource<T>) {
   const getDOMRanges = (match: SearchMatch<T>) =>
     match.ranges.map((range) => source.toDOMRange(range)).filter((range): range is Range => range !== null);
 
-  const scrollToActiveMatch = () => {
+  const scrollToActiveMatch = (behavior: ScrollBehavior = "smooth") => {
     const match = signals.matches.peek()[signals.activeIndex.peek()];
     const range = match && getDOMRanges(match)[0];
     const element = range?.startContainer.parentElement;
     if (!element) return false;
-    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    element.scrollIntoView({ block: "center", behavior });
+    if (behavior === "instant") setTimeout(() => element.scrollIntoView({ block: "center", behavior }), 0);
     return true;
   };
 
@@ -220,7 +221,7 @@ export function createSearch<T>(source: SearchSource<T>) {
     cancelAnimationFrame(scrollFrame);
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      if (pendingScroll && scrollToActiveMatch()) pendingScroll = false;
+      if (pendingScroll && scrollToActiveMatch(pendingScroll)) pendingScroll = null;
     });
   };
 
@@ -320,7 +321,7 @@ export function createSearch<T>(source: SearchSource<T>) {
       signals.query.value = next.query;
       if (next.query) {
         pendingMatch = next.activeIndex;
-        pendingScroll = true;
+        pendingScroll = initial ? "instant" : "smooth";
         recompute({ settle: isReady?.() ?? true });
       } else {
         recompute();

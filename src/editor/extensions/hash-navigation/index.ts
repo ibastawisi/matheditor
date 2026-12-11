@@ -24,9 +24,9 @@ export function findHashTarget(root: HTMLElement, hash: string, findHeading: (id
 }
 
 /** Scrolls to an element, and again once the layout has settled, as math and pages render after it */
-export function scrollToElement(element: HTMLElement, block: ScrollLogicalPosition = "start") {
-  element.scrollIntoView({ block });
-  setTimeout(() => element.scrollIntoView({ block, behavior: "smooth" }), 0);
+export function scrollToElement(element: HTMLElement, block: ScrollLogicalPosition = "start", behavior: ScrollBehavior = "smooth") {
+  element.scrollIntoView({ block, behavior });
+  setTimeout(() => element.scrollIntoView({ block, behavior }), 0);
 }
 
 /** Scrolls to what the URL's fragment points to, when the document opens and when the fragment changes */
@@ -37,7 +37,7 @@ export const HashNavigationExtension = defineExtension({
     const { tableOfContents } = state.getDependency(TableOfContentsExtension).output;
     // a live document is empty until its content arrives, and is scrolled then
     let pending = true;
-    const navigate = () => {
+    const navigate = (behavior: ScrollBehavior) => {
       const root = editor.getRootElement();
       const hash = window.location.hash;
       const findHeading = (id: string) => {
@@ -45,20 +45,20 @@ export const HashNavigationExtension = defineExtension({
         return heading ? editor.getElementByKey(heading.key) : null;
       };
       const target = root && hash ? findHashTarget(root, hash, findHeading) : null;
-      if (target) scrollToElement(target);
+      if (target) scrollToElement(target, "start", behavior);
       pending = !target && editor.getEditorState().read(() => $getRoot().isEmpty());
     };
-    const onHashChange = () => navigate();
+    const onHashChange = () => navigate("smooth");
     window.addEventListener("hashchange", onHashChange);
     return mergeRegister(
       () => window.removeEventListener("hashchange", onHashChange),
       editor.registerRootListener((root) => {
         if (!root) return;
-        const frame = requestAnimationFrame(navigate);
+        const frame = requestAnimationFrame(() => navigate("instant"));
         return () => cancelAnimationFrame(frame);
       }),
       editor.registerUpdateListener(() => {
-        if (pending) navigate();
+        if (pending) navigate("instant");
       }),
     );
   },

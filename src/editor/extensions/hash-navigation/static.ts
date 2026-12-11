@@ -11,17 +11,18 @@ import { findHashTarget, scrollToElement } from ".";
 export function useStaticHashNavigation(container: HTMLElement | null) {
   useEffect(() => {
     if (!container) return;
-    const navigate = () => {
+    const navigate = (behavior: ScrollBehavior) => {
       const hash = window.location.hash;
       const findHeading = (id: string) => getStaticHeadings(container).find((heading) => heading.id === id)?.element ?? null;
       const target = hash ? findHashTarget(container, hash, findHeading) : null;
-      if (target) scrollToElement(target);
+      if (target) scrollToElement(target, "start", behavior);
     };
-    const frame = requestAnimationFrame(navigate);
-    window.addEventListener("hashchange", navigate);
+    const onHashChange = () => navigate("smooth");
+    const frame = requestAnimationFrame(() => navigate("instant"));
+    window.addEventListener("hashchange", onHashChange);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("hashchange", navigate);
+      window.removeEventListener("hashchange", onHashChange);
     };
   }, [container]);
 }
