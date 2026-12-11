@@ -71,15 +71,11 @@ const DocumentFilterControl: FC<{
     <Tabs
       value={tabsValue}
       variant="scrollable"
-      scrollButtons
+      scrollButtons="auto"
       allowScrollButtonsMobile
       sx={{
         height: 40,
         minHeight: 40,
-        '& .MuiTabScrollButton-root.Mui-disabled': {
-          opacity: 1,
-          color: "text.disabled"
-        },
         '& .MuiTabs-list': {
           height: "100%",
           gap: 1,
