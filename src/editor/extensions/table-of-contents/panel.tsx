@@ -5,6 +5,7 @@ import type { LexicalEditor } from "lexical";
 import { List, ListItemButton, ListItemText, Typography } from "@mui/material";
 import { useSignalValue } from "@/editor/extensions/shared/hooks";
 import { scrollToElement } from "@/editor/extensions/hash-navigation";
+import { deleteSearchParams, notifySearchCleared } from "@/editor/extensions/search/core";
 import { TableOfContentsExtension } from ".";
 
 export interface TableOfContentsItem {
@@ -85,8 +86,13 @@ export function TableOfContentsPanel({ items, getElement, onNavigate }: {
 
   // the heading is scrolled to by its key, as headings can share a text
   const navigate = (item: TableOfContentsItem) => {
-    const hash = `#${encodeURIComponent(item.id)}`;
-    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    const url = new URL(window.location.href);
+    const hadSearch = deleteSearchParams(url.searchParams);
+    url.hash = `#${encodeURIComponent(item.id)}`;
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.pushState(null, "", next);
+    if (hadSearch) notifySearchCleared();
     setActiveKey(item.key);
     onNavigate?.();
     requestAnimationFrame(() => {

@@ -54,6 +54,14 @@ function createStaticSearchSource(root: HTMLElement): SearchSource<Text> {
 /** A search of the document rendered in `container`, highlighting its matches while mounted */
 export function useStaticSearch(container: HTMLElement | null): SearchController | null {
   const search = useMemo(() => container && createSearch(createStaticSearchSource(container)), [container]);
-  useEffect(() => search?.registerHighlights(), [search]);
+  useEffect(() => {
+    if (!search) return;
+    const unregisterUrlSync = search.registerUrlSync();
+    const unregisterHighlights = search.registerHighlights();
+    return () => {
+      unregisterUrlSync();
+      unregisterHighlights();
+    };
+  }, [search]);
   return search;
 }
