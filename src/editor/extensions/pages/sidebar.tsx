@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getExtensionDependencyFromEditor } from "@lexical/extension";
 import { $addUpdateTag, type LexicalEditor, SKIP_DOM_SELECTION_TAG } from "lexical";
 import { Box, Button, Collapse, FormControlLabel, FormHelperText, MenuItem, Switch, TextField, Typography } from "@mui/material";
+import { Edit } from "@mui/icons-material";
 
 import { useSignalValue } from "@/editor/extensions/shared/hooks";
 import { PagesExtension } from ".";
@@ -72,57 +73,65 @@ function SlotSection({ kind, setup, pageCount, disabled, onChange, onEdit }: {
   onEdit: (variant: PageSlotVariant) => void;
 }) {
   const title = kind === "header" ? "Headers" : "Footers";
-  const variants: PageSlotVariant[] = ["default"];
-  if (setup.differentFirstPage) variants.push("first");
-  if (setup.differentEvenPages) variants.push("even");
+  const renderEditButton = (variant: PageSlotVariant) => {
+    const available = hasPageForVariant(setup, variant, pageCount);
+    const label = `Edit ${VARIANT_LABELS[variant]}${kind}`;
+    return (
+      <Button
+        size="small"
+        startIcon={<Edit />}
+        disabled={disabled || !available}
+        aria-label={label}
+        title={available ? label : `The document has no page that shows the ${VARIANT_LABELS[variant]}${kind} yet`}
+        onClick={() => onEdit(variant)}
+        sx={{ ml: "auto", flexShrink: 0 }}
+      >
+        Edit
+      </Button>
+    );
+  };
   return (
     <Box sx={{ display: "flex", flexDirection: "column" }}>
-      <FormControlLabel
-        label={title}
-        disabled={disabled}
-        control={<Switch checked={setup.enabled} onChange={() => onChange({ enabled: !setup.enabled })} />}
-      />
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+        <FormControlLabel
+          label={title}
+          disabled={disabled}
+          control={<Switch checked={setup.enabled} onChange={() => onChange({ enabled: !setup.enabled })} />}
+        />
+        {setup.enabled && renderEditButton("default")}
+      </Box>
       <FormHelperText sx={{ mt: 0 }}>Show {kind} on each page</FormHelperText>
       {setup.enabled && (
-        <Box sx={{ display: "flex", flexDirection: "column", pl: 2, mt: 1 }}>
-          <FormControlLabel
-            label="Different first page"
-            disabled={disabled}
-            control={
-              <Switch
-                size="small"
-                checked={setup.differentFirstPage}
-                onChange={() => onChange({ differentFirstPage: !setup.differentFirstPage })}
-              />
-            }
-          />
-          <FormControlLabel
-            label="Different even pages"
-            disabled={disabled}
-            control={
-              <Switch
-                size="small"
-                checked={setup.differentEvenPages}
-                onChange={() => onChange({ differentEvenPages: !setup.differentEvenPages })}
-              />
-            }
-          />
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
-            {variants.map((variant) => {
-              const available = hasPageForVariant(setup, variant, pageCount);
-              return (
-                <Button
-                  key={variant}
+        <Box sx={{ display: "flex", flexDirection: "column", pl: 2, mt: 1, gap: 0.5 }}>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, minHeight: 32 }}>
+            <FormControlLabel
+              label="Different first page"
+              disabled={disabled}
+              sx={{ py: 0.5 }}
+              control={
+                <Switch
                   size="small"
-                  variant="outlined"
-                  disabled={disabled || !available}
-                  title={available ? undefined : `The document has no page that shows the ${VARIANT_LABELS[variant]}${kind} yet`}
-                  onClick={() => onEdit(variant)}
-                >
-                  Edit {VARIANT_LABELS[variant]}{kind}
-                </Button>
-              );
-            })}
+                  checked={setup.differentFirstPage}
+                  onChange={() => onChange({ differentFirstPage: !setup.differentFirstPage })}
+                />
+              }
+            />
+            {setup.differentFirstPage && renderEditButton("first")}
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, minHeight: 32 }}>
+            <FormControlLabel
+              label="Different even pages"
+              disabled={disabled}
+              sx={{ py: 0.5 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={setup.differentEvenPages}
+                  onChange={() => onChange({ differentEvenPages: !setup.differentEvenPages })}
+                />
+              }
+            />
+            {setup.differentEvenPages && renderEditButton("even")}
           </Box>
         </Box>
       )}
