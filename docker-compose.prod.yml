@@ -66,7 +66,7 @@ services:
     build: ./fastapi
     restart: unless-stopped
     expose:
-      - "8000"
+      - "5001"
     volumes:
       - pix2text-models:/root
     networks:
@@ -80,7 +80,7 @@ services:
       - traefik.http.routers.matheditor-fastapi.rule=Host(`fastapi.matheditor.me`)
       - traefik.http.routers.matheditor-fastapi.entrypoints=websecure
       - traefik.http.routers.matheditor-fastapi.tls.certresolver=letsencrypt
-      - traefik.http.services.matheditor-fastapi.loadbalancer.server.port=8000
+      - traefik.http.services.matheditor-fastapi.loadbalancer.server.port=5001
 
   collab:
     build: ./collab

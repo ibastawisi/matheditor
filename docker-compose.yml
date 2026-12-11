@@ -20,7 +20,7 @@ services:
     build: ./fastapi
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "5001:5001"
     volumes:
       - pix2text-models:/root
 
