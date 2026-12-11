@@ -111,6 +111,71 @@ export function clearHighlights() {
   CSS.highlights.delete(ACTIVE_MATCH_HIGHLIGHT);
 }
 
+export interface SearchUrlState {
+  query: string;
+  matchCase: boolean;
+  matchWholeWord: boolean;
+  /** 0-based active match index, stored as 1-based `?match=` when greater than 0 */
+  activeIndex: number;
+}
+
+const QUERY_PARAM = "q";
+const CASE_PARAM = "case";
+const WORD_PARAM = "word";
+const MATCH_PARAM = "match";
+const SEARCH_PARAMS = [QUERY_PARAM, CASE_PARAM, WORD_PARAM, MATCH_PARAM] as const;
+const SEARCH_CLEAR_EVENT = "document-search-clear";
+
+/** Removes the search parameters from `params`, returning whether any were present */
+export function deleteSearchParams(params: URLSearchParams): boolean {
+  let removed = false;
+  for (const param of SEARCH_PARAMS) {
+    if (!params.has(param)) continue;
+    params.delete(param);
+    removed = true;
+  }
+  return removed;
+}
+
+/** Notifies any active URL-synced search to clear itself (e.g. after navigating to a hash via `pushState`) */
+export function notifySearchCleared() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SEARCH_CLEAR_EVENT));
+}
+
+export function readSearchFromUrl(search: string = window.location.search): SearchUrlState {
+  const params = new URLSearchParams(search);
+  const query = params.get(QUERY_PARAM) ?? "";
+  if (!query) return { query: "", matchCase: false, matchWholeWord: false, activeIndex: 0 };
+  const matchParam = Number(params.get(MATCH_PARAM));
+  const activeIndex = Number.isInteger(matchParam) && matchParam > 1 ? matchParam - 1 : 0;
+  return {
+    query,
+    matchCase: params.get(CASE_PARAM) === "1" || params.get(CASE_PARAM) === "true",
+    matchWholeWord: params.get(WORD_PARAM) === "1" || params.get(WORD_PARAM) === "true",
+    activeIndex,
+  };
+}
+
+export function writeSearchToUrl({ query, matchCase, matchWholeWord, activeIndex }: SearchUrlState) {
+  const url = new URL(window.location.href);
+  if (query) {
+    url.searchParams.set(QUERY_PARAM, query);
+    if (matchCase) url.searchParams.set(CASE_PARAM, "1");
+    else url.searchParams.delete(CASE_PARAM);
+    if (matchWholeWord) url.searchParams.set(WORD_PARAM, "1");
+    else url.searchParams.delete(WORD_PARAM);
+    if (activeIndex > 0) url.searchParams.set(MATCH_PARAM, String(activeIndex + 1));
+    else url.searchParams.delete(MATCH_PARAM);
+    // the URL carries either a search or a hash, not both
+    url.hash = "";
+  } else {
+    deleteSearchParams(url.searchParams);
+  }
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next !== current) window.history.replaceState(null, "", next);
+}
+
 /**
  * Finds text and highlights the matches. The highlights are painted with the
  * CSS Custom Highlight API, so they follow the text through the page layout
@@ -126,6 +191,18 @@ export function createSearch<T>(source: SearchSource<T>) {
     activeIndex: -1,
   });
 
+  /** Target match index from the URL while waiting for document content to load */
+  let pendingMatch: number | null = null;
+  let pendingScroll = false;
+  let scrollFrame = 0;
+
+  const clearPending = () => {
+    pendingMatch = null;
+    pendingScroll = false;
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+  };
+
   const getDOMRanges = (match: SearchMatch<T>) =>
     match.ranges.map((range) => source.toDOMRange(range)).filter((range): range is Range => range !== null);
 
@@ -133,29 +210,48 @@ export function createSearch<T>(source: SearchSource<T>) {
     const match = signals.matches.peek()[signals.activeIndex.peek()];
     const range = match && getDOMRanges(match)[0];
     const element = range?.startContainer.parentElement;
-    element?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!element) return false;
+    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
+  };
+
+  const flushScroll = () => {
+    if (!pendingScroll) return;
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      if (pendingScroll && scrollToActiveMatch()) pendingScroll = false;
+    });
   };
 
   /** Finds the matches again, keeping the active one when it is still there */
-  const recompute = () => {
+  const recompute = ({ settle = false }: { settle?: boolean } = {}) => {
     const query = signals.query.peek();
     const matches = query ? findMatches(source.getBlocks(), query, {
       matchCase: signals.matchCase.peek(),
       matchWholeWord: signals.matchWholeWord.peek(),
     }) : [];
-    const activeIndex = signals.activeIndex.peek();
+    const target = pendingMatch ?? signals.activeIndex.peek();
     signals.matches.value = matches;
-    signals.activeIndex.value = matches.length === 0 ? -1 : Math.min(Math.max(activeIndex, 0), matches.length - 1);
+    signals.activeIndex.value = matches.length === 0 ? -1 : Math.min(Math.max(target, 0), matches.length - 1);
+    if (matches.length > 0) {
+      pendingMatch = null;
+      flushScroll();
+    } else if (settle) {
+      clearPending();
+    }
   };
 
   /** Searches from the start of the document, as the query or its options changed */
   const search = () => {
+    clearPending();
     signals.activeIndex.value = 0;
     recompute();
     scrollToActiveMatch();
   };
 
   const goToMatch = (index: number) => {
+    clearPending();
     const count = signals.matches.peek().length;
     if (count === 0) return;
     signals.activeIndex.value = (index + count) % count;
@@ -182,6 +278,7 @@ export function createSearch<T>(source: SearchSource<T>) {
     nextMatch: () => goToMatch(signals.activeIndex.peek() + 1),
     previousMatch: () => goToMatch(signals.activeIndex.peek() - 1),
     clear: () => {
+      clearPending();
       signals.query.value = "";
       recompute();
     },
@@ -206,5 +303,65 @@ export function createSearch<T>(source: SearchSource<T>) {
     };
   };
 
-  return { ...signals, actions, recompute, registerHighlights };
+  /** Syncs the search state with the URL's query parameters until the returned function is called */
+  const registerUrlSync = ({ isReady }: { isReady?: () => boolean } = {}) => {
+    if (typeof window === "undefined") return () => {};
+
+    const applyFromUrl = (initial: boolean) => {
+      const next = readSearchFromUrl();
+      const sameQuery = next.query === signals.query.peek();
+      const sameOptions = !next.query || (next.matchCase === signals.matchCase.peek() && next.matchWholeWord === signals.matchWholeWord.peek());
+      const currentIndex = pendingMatch ?? Math.max(signals.activeIndex.peek(), 0);
+      if (!initial && sameQuery && sameOptions && (!next.query || next.activeIndex === currentIndex)) return;
+
+      clearPending();
+      signals.matchCase.value = next.matchCase;
+      signals.matchWholeWord.value = next.matchWholeWord;
+      signals.query.value = next.query;
+      if (next.query) {
+        pendingMatch = next.activeIndex;
+        pendingScroll = true;
+        recompute({ settle: isReady?.() ?? true });
+      } else {
+        recompute();
+      }
+    };
+
+    applyFromUrl(true);
+
+    const disposeEffect = effect(() => {
+      const query = signals.query.value;
+      const matchCase = signals.matchCase.value;
+      const matchWholeWord = signals.matchWholeWord.value;
+      const activeIndex = pendingMatch ?? signals.activeIndex.value;
+      writeSearchToUrl({ query, matchCase, matchWholeWord, activeIndex });
+    });
+
+    const clearSearch = () => {
+      if (!signals.query.peek()) return;
+      clearPending();
+      signals.query.value = "";
+      recompute();
+    };
+
+    const onPopState = () => applyFromUrl(false);
+    const onHashChange = () => {
+      if (!window.location.hash) return;
+      if (signals.query.peek()) clearSearch();
+      else writeSearchToUrl({ query: "", matchCase: false, matchWholeWord: false, activeIndex: -1 });
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener(SEARCH_CLEAR_EVENT, clearSearch);
+
+    return () => {
+      clearPending();
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener(SEARCH_CLEAR_EVENT, clearSearch);
+      disposeEffect();
+    };
+  };
+
+  return { ...signals, actions, recompute, paint, flushScroll, registerHighlights, registerUrlSync };
 }

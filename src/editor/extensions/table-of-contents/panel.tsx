@@ -5,6 +5,7 @@ import type { LexicalEditor } from "lexical";
 import { List, ListItemButton, ListItemText, Typography } from "@mui/material";
 import { useSignalValue } from "@/editor/extensions/shared/hooks";
 import { scrollToElement } from "@/editor/extensions/hash-navigation";
+import { deleteSearchParams, notifySearchCleared } from "@/editor/extensions/search/core";
 import { TableOfContentsExtension } from ".";
 
 export interface TableOfContentsItem {
@@ -30,20 +31,68 @@ export function TableOfContentsPanel({ items, getElement, onNavigate }: {
 
   // the section being read: the last heading above the top third of the screen
   useEffect(() => {
-    let current = items[0]?.key ?? null;
-    for (const item of items) {
-      const element = getElement(item.key);
-      if (!element) continue;
-      if (element.getBoundingClientRect().top > window.innerHeight / 3) break;
-      current = item.key;
+    if (items.length === 0) {
+      setActiveKey(null);
+      return;
     }
-    setActiveKey(current);
+
+    const update = () => {
+      const threshold = window.innerHeight / 3;
+      const scroller = document.scrollingElement ?? document.documentElement;
+      const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= scroller.scrollHeight - 2;
+      let current: string | null = null;
+      let firstVisible: string | null = null;
+      let lastVisible: string | null = null;
+      for (const item of items) {
+        const element = getElement(item.key);
+        if (!element || element.getClientRects().length === 0) continue;
+        firstVisible ??= item.key;
+        lastVisible = item.key;
+        if (!atBottom && element.getBoundingClientRect().top > threshold) break;
+        current = item.key;
+      }
+      setActiveKey(atBottom && lastVisible ? lastVisible : current ?? firstVisible ?? items[0].key);
+    };
+
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(schedule, { rootMargin: "0px 0px -67% 0px" });
+      for (const item of items) {
+        const element = getElement(item.key);
+        if (element) observer.observe(element);
+      }
+    }
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      observer?.disconnect();
+    };
   }, [items, getElement]);
 
   // the heading is scrolled to by its key, as headings can share a text
   const navigate = (item: TableOfContentsItem) => {
-    const hash = `#${encodeURIComponent(item.id)}`;
-    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    const url = new URL(window.location.href);
+    const hadSearch = deleteSearchParams(url.searchParams);
+    url.hash = `#${encodeURIComponent(item.id)}`;
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.pushState(null, "", next);
+    if (hadSearch) notifySearchCleared();
     setActiveKey(item.key);
     onNavigate?.();
     requestAnimationFrame(() => {

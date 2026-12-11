@@ -5,17 +5,18 @@ import type { LexicalEditor } from "lexical";
 import { Box, Checkbox, FormControlLabel, IconButton, InputAdornment, List, ListItemButton, TextField, Typography, useMediaQuery } from "@mui/material";
 import { Clear, KeyboardArrowDown, KeyboardArrowUp, Search } from "@mui/icons-material";
 import { useSignalValue } from "@/editor/extensions/shared/hooks";
+import { useMeasure } from "@/hooks/useMeasure";
 import { SearchExtension } from ".";
 import type { SearchController, SearchMatch } from "./core";
 
-function MatchItem({ match, active, onClick }: { match: SearchMatch; active: boolean; onClick: () => void }) {
+function MatchItem({ match, active, scrollMarginTop, onClick }: { match: SearchMatch; active: boolean; scrollMarginTop: number; onClick: () => void }) {
   return (
     <ListItemButton
       selected={active}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
       ref={(el) => { if (active) el?.scrollIntoView({ block: "nearest" }); }}
-      sx={{ borderRadius: 1, typography: "body2", color: "text.secondary", display: "block", wordBreak: "break-word" }}
+      sx={{ borderRadius: 1, typography: "body2", color: "text.secondary", display: "block", wordBreak: "break-word", scrollMarginTop }}
     >
       {match.truncatedLeft && "…"}
       {match.before}
@@ -39,6 +40,8 @@ export function SearchPanel({ search, onNavigate }: { search: SearchController; 
   const matches = useSignalValue(search.matches);
   const activeIndex = useSignalValue(search.activeIndex);
   const coversDocument = useMediaQuery("(max-width: 600px)");
+  const [headerRef, { height: headerHeight }] = useMeasure<HTMLDivElement>();
+  const scrollMarginTop = Math.ceil(headerHeight ?? 0);
 
   const goToMatch = (index: number) => {
     if (!coversDocument || !onNavigate) return actions.goToMatch(index);
@@ -59,42 +62,58 @@ export function SearchPanel({ search, onNavigate }: { search: SearchController; 
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      <TextField
-        autoFocus
-        size="small"
-        placeholder="Search in document"
-        value={query}
-        onChange={(event) => actions.setQuery(event.target.value)}
-        onKeyDown={handleKeyDown}
-        slotProps={{
-          htmlInput: { "aria-label": "Search in document", "data-document-search": true },
-          input: {
-            startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment>,
-            endAdornment: query && <InputAdornment position="end">
-              <IconButton size="small" edge="end" aria-label="Clear search" onClick={() => actions.clear()}><Clear fontSize="small" /></IconButton>
-            </InputAdornment>,
-          },
+    <Box sx={{ display: "flex", flexDirection: "column" }}>
+      <Box
+        ref={headerRef}
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 1,
+          position: "sticky",
+          top: 0,
+          zIndex: 1,
+          pt: 2,
+          pb: 1,
+          bgcolor: "background.paper",
+          backgroundImage: "var(--Paper-overlay)",
         }}
-      />
-      <Box sx={{ display: "flex", flexWrap: "wrap" }}>
-        <FormControlLabel label="Match case" control={<Checkbox size="small" checked={matchCase} onChange={(event) => actions.setMatchCase(event.target.checked)} />} />
-        <FormControlLabel label="Whole word" control={<Checkbox size="small" checked={matchWholeWord} onChange={(event) => actions.setMatchWholeWord(event.target.checked)} />} />
+      >
+        <TextField
+          autoFocus
+          size="small"
+          placeholder="Search in document"
+          value={query}
+          onChange={(event) => actions.setQuery(event.target.value)}
+          onKeyDown={handleKeyDown}
+          slotProps={{
+            htmlInput: { "aria-label": "Search in document", "data-document-search": true },
+            input: {
+              startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment>,
+              endAdornment: query && <InputAdornment position="end">
+                <IconButton size="small" edge="end" aria-label="Clear search" onClick={() => actions.clear()}><Clear fontSize="small" /></IconButton>
+              </InputAdornment>,
+            },
+          }}
+        />
+        <Box sx={{ display: "flex", flexWrap: "wrap" }}>
+          <FormControlLabel label="Match case" control={<Checkbox size="small" checked={matchCase} onChange={(event) => actions.setMatchCase(event.target.checked)} />} />
+          <FormControlLabel label="Whole word" control={<Checkbox size="small" checked={matchWholeWord} onChange={(event) => actions.setMatchWholeWord(event.target.checked)} />} />
+        </Box>
+        {query && <Box sx={{ display: "flex", alignItems: "center" }}>
+          <Typography variant="body2" role="status" sx={{ color: "text.secondary", mr: "auto" }}>
+            {matches.length === 0 ? "No results" : `${activeIndex + 1} of ${matches.length}`}
+          </Typography>
+          <IconButton size="small" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={matches.length < 2} onClick={() => actions.previousMatch()}>
+            <KeyboardArrowUp fontSize="small" />
+          </IconButton>
+          <IconButton size="small" aria-label="Next match" title="Next match (Enter)" disabled={matches.length < 2} onClick={() => actions.nextMatch()}>
+            <KeyboardArrowDown fontSize="small" />
+          </IconButton>
+        </Box>}
       </Box>
-      {query && <Box sx={{ display: "flex", alignItems: "center" }}>
-        <Typography variant="body2" role="status" sx={{ color: "text.secondary", mr: "auto" }}>
-          {matches.length === 0 ? "No results" : `${activeIndex + 1} of ${matches.length}`}
-        </Typography>
-        <IconButton size="small" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={matches.length < 2} onClick={() => actions.previousMatch()}>
-          <KeyboardArrowUp fontSize="small" />
-        </IconButton>
-        <IconButton size="small" aria-label="Next match" title="Next match (Enter)" disabled={matches.length < 2} onClick={() => actions.nextMatch()}>
-          <KeyboardArrowDown fontSize="small" />
-        </IconButton>
-      </Box>}
       {matches.length > 0 && <List aria-label="Search results" dense disablePadding>
         {matches.map((match, index) => (
-          <MatchItem key={index} match={match} active={index === activeIndex} onClick={() => goToMatch(index)} />
+          <MatchItem key={index} match={match} active={index === activeIndex} scrollMarginTop={scrollMarginTop} onClick={() => goToMatch(index)} />
         ))}
       </List>}
     </Box>

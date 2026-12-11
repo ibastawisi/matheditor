@@ -15,8 +15,10 @@ import { StaticTableOfContentsPanel } from '@/editor/extensions/table-of-content
 import { useStaticSearch } from '@/editor/extensions/search/static';
 import SearchPanel from '@/editor/extensions/search/panel';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
+import { useMeasure } from '@/hooks/useMeasure';
 
 export default function ViewDocumentInfo({ cloudDocument, user, container }: { cloudDocument: CloudDocument, user?: User, container: HTMLElement | null }) {
+  const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
   const search = useStaticSearch(container);
   useSearchShortcut(!!search);
@@ -44,9 +46,26 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
   const revisionsBadgeContent = cloudDocumentRevisions.length;
   const showRevisionsBadge = revisionsBadgeContent > 1;
 
+  const tocTop = Math.floor(titleHeight ?? 0);
+
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
-      <Typography component="h2" variant="h6">{cloudDocument.name}</Typography>
+      <Typography
+        ref={titleRef}
+        component="h2"
+        variant="h6"
+        sx={{
+          alignSelf: 'stretch',
+          position: 'sticky',
+          top: 0,
+          zIndex: 2,
+          py: 1,
+          bgcolor: 'background.paper',
+          backgroundImage: 'var(--Paper-overlay)',
+        }}
+      >
+        {cloudDocument.name}
+      </Typography>
       <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>Created: {new Date(cloudDocument.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
       <Typography variant="subtitle2" gutterBottom sx={{ color: "text.secondary" }}>Updated: {new Date(cloudDocument.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
       <Typography variant="subtitle2">Author <Chip clickable component={RouterLink} prefetch={false}
@@ -91,8 +110,17 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
         {isEditable && <Button variant="outlined" component={RouterLink} prefetch={false} href={`/edit/${handle}`} startIcon={<Edit />}>Edit</Button>}
       </Box>
       {container && <>
-        <Divider flexItem sx={{ my: 2 }} />
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'center',
+          alignSelf: 'stretch',
+          position: 'sticky',
+          top: tocTop,
+          zIndex: 1,
+          py: 1,
+          bgcolor: 'background.paper',
+          backgroundImage: 'var(--Paper-overlay)',
+        }}>
           <Toc sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
@@ -109,10 +137,11 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
     </Grid>
   );
 
-  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details }];
+  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: { pt: 0 } }];
   if (search) tabs.push({
     value: "search", label: "Search", icon: <Search />,
-    content: <SearchPanel search={search} onNavigate={() => toggleDrawer(false)} />
+    content: <SearchPanel search={search} onNavigate={() => toggleDrawer(false)} />,
+    sx: { pt: 0 },
   });
   tabs.push(
     { value: "revisions", label: "Revisions", icon: <History />, badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab },
