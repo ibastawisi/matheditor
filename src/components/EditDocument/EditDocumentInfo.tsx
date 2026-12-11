@@ -2,8 +2,8 @@ import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Divider, MenuItem, Portal, TextField, Typography } from '@mui/material';
-import { Compare, Description, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
+import { Avatar, Badge, Box, Button, Chip, Divider, Portal, Typography } from '@mui/material';
+import { Close, Compare, Description, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
 import RouterLink from "next/link";
@@ -15,7 +15,6 @@ import AppDrawer, { type AppDrawerTab } from '../AppDrawer';
 import PageSetupSidebar from '@/editor/extensions/pages/sidebar';
 import { EditorTableOfContentsPanel } from '@/editor/extensions/table-of-contents/panel';
 import { EditorSearchPanel } from '@/editor/extensions/search/panel';
-import useOnlineStatus from '@/hooks/useOnlineStatus';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
 
 export default function EditDocumentInfo({ editorRef, editor, documentId }: { editorRef: RefObject<LexicalEditor | null>, editor: LexicalEditor | null, documentId: string }) {
@@ -53,23 +52,16 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const revisionsBadgeContent = revisions.length;
   const showRevisionsBadge = revisionsBadgeContent > 0;
 
-  const diff = useAppStore(state => state.diff);
-  const isDiffViewOpen = diff.open;
-  const isOnline = useOnlineStatus();
-  const openDiffView = async () => {
+  const isDiffViewOpen = useAppStore(state => state.diff.open);
+  const toggleDiffView = async () => {
+    if (isDiffViewOpen) return setDiff({ open: false });
     if (unsavedChanges) await saveEditorRevision();
     const newRevisionId = documentRevisions[0]?.id;
     const oldRevisionId = documentRevisions[1]?.id ?? newRevisionId;
     setDiff({ open: true, old: oldRevisionId, new: newRevisionId });
   }
 
-  // the diff view is shown while the diff tab is selected
-  const handleTabChange = (value: string) => {
-    if (value === "diff") openDiffView();
-    else if (isDiffViewOpen) setDiff({ open: false });
-  }
-
-  useSearchShortcut(!!editor, () => handleTabChange("search"));
+  useSearchShortcut(!!editor, () => { if (isDiffViewOpen) setDiff({ open: false }); });
 
   const getLocalEditorData = () => editorRef.current?.getEditorState().toJSON();
 
@@ -142,14 +134,14 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <ForkDocument userDocument={userDocument} variant="button" />
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
-      {userDocument && isAuthor && <>
+      {editor && <>
         <Divider flexItem sx={{ my: 2 }} />
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
-          <Settings sx={{ mr: 1 }} />
-          <Typography component="h3" variant="h6">Settings</Typography>
+          <Toc sx={{ mr: 1 }} />
+          <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
         <Box sx={{ alignSelf: 'stretch' }}>
-          <EditDocumentForm userDocument={userDocument} />
+          <EditorTableOfContentsPanel editor={editor} onNavigate={() => toggleDrawer(false)} />
         </Box>
       </>}
     </Box>
@@ -157,54 +149,55 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const revisionsTab = (
     <Grid container spacing={1}>
+      <Grid size={{ xs: 12 }} sx={{ display: 'flex', alignItems: 'center' }}>
+        <History sx={{ mr: 1 }} />
+        <Typography component="h3" variant="h6">Revisions</Typography>
+        <Button sx={{ ml: 'auto' }} onClick={toggleDiffView} disabled={!isDiffViewOpen && documentRevisions.length === 0} endIcon={isDiffViewOpen ? <Close /> : <Compare />}>
+          {isDiffViewOpen ? "Exit" : "Compare"}
+        </Button>
+      </Grid>
       {documentRevisions.map(revision => <Grid size={{ xs: 12 }} key={revision.id}><RevisionCard revision={revision} editorRef={editorRef} /></Grid>)}
     </Grid>
   );
 
-  const formatRevisionDate = (revision: UserDocumentRevision) => new Date(revision.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  // a cloud revision has to be fetched before it can be compared
-  const isRevisionAvailable = (revision: UserDocumentRevision) => isOnline || localDocumentRevisions.some(r => r.id === revision.id);
-
-  const diffTab = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      {(["old", "new"] as const).map(side => (
-        <TextField
-          key={side}
-          select
-          size="small"
-          label={side === "old" ? "Old revision" : "New revision"}
-          value={isDiffViewOpen && documentRevisions.some(r => r.id === diff[side]) ? diff[side] : ''}
-          onChange={e => setDiff({ [side]: e.target.value })}
-        >
-          {documentRevisions.map(revision => (
-            <MenuItem key={revision.id} value={revision.id} disabled={!isRevisionAvailable(revision)}>{formatRevisionDate(revision)}</MenuItem>
-          ))}
-        </TextField>
-      ))}
+  const showDocumentSettings = !!(userDocument && isAuthor);
+  const settingsTab = (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {showDocumentSettings && <>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <Settings sx={{ mr: 1 }} />
+          <Typography component="h3" variant="h6">Document</Typography>
+        </Box>
+        <EditDocumentForm userDocument={userDocument} />
+      </>}
+      {showDocumentSettings && editor && <Divider flexItem sx={{ my: 2 }} />}
+      {editor && <>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <Description sx={{ mr: 1 }} />
+          <Typography component="h3" variant="h6">Page</Typography>
+        </Box>
+        <PageSetupSidebar editor={editor} onClose={() => toggleDrawer(false)} />
+      </>}
     </Box>
   );
 
   const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details }];
   if (editor) tabs.push({
-    value: "contents", label: "Contents", icon: <Toc />,
-    content: <EditorTableOfContentsPanel editor={editor} onNavigate={() => toggleDrawer(false)} />
-  }, {
     value: "search", label: "Search", icon: <Search />,
     content: <EditorSearchPanel editor={editor} onNavigate={() => toggleDrawer(false)} />
-  }, {
-    value: "page", label: "Page", icon: <Description />,
-    content: <PageSetupSidebar editor={editor} onClose={() => toggleDrawer(false)} />
   });
-  if (userDocument) tabs.push({ value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> });
-  tabs.push({ value: "diff", label: "Diff", icon: <Compare />, content: diffTab });
   tabs.push({
     value: "revisions", label: "Revisions", icon: <History />,
     badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab
   });
+  if (userDocument) tabs.push({ value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> });
+  if (editor || showDocumentSettings) tabs.push({
+    value: "settings", label: "Settings", icon: <Settings />, content: settingsTab
+  });
 
   return (
     <>
-      <AppDrawer title="Document Info" tabs={tabs} onChange={handleTabChange} />
+      <AppDrawer title="Document Info" tabs={tabs} />
       {showRevisionsBadge && <Portal container={document.querySelector('#document-info')}>
         <Badge badgeContent={revisionsBadgeContent} color="secondary"></Badge>
       </Portal>}

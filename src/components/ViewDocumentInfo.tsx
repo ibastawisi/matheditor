@@ -1,7 +1,7 @@
 "use client"
 import { CloudDocument, User } from '@/types';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Fab, Portal, Typography, useScrollTrigger } from '@mui/material';
+import { Avatar, Badge, Box, Button, Chip, Divider, Fab, Portal, Typography, useScrollTrigger } from '@mui/material';
 import { Edit, FileCopy, Print, History, Info, Search, Share, Toc } from '@mui/icons-material';
 import RouterLink from "next/link";
 import { ShareDocumentForm } from './DocumentActions/Share';
@@ -90,6 +90,16 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
         {isEditable && <DownloadDocument userDocument={userDocument} variant="button" />}
         {isEditable && <Button variant="outlined" component={RouterLink} prefetch={false} href={`/edit/${handle}`} startIcon={<Edit />}>Edit</Button>}
       </Box>
+      {container && <>
+        <Divider flexItem sx={{ my: 2 }} />
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <Toc sx={{ mr: 1 }} />
+          <Typography component="h3" variant="h6">Table of Contents</Typography>
+        </Box>
+        <Box sx={{ alignSelf: 'stretch' }}>
+          <StaticTableOfContentsPanel container={container} onNavigate={() => toggleDrawer(false)} />
+        </Box>
+      </>}
     </Box>
   );
 
@@ -100,17 +110,13 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
   );
 
   const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details }];
-  if (container) tabs.push({
-    value: "contents", label: "Contents", icon: <Toc />,
-    content: <StaticTableOfContentsPanel container={container} onNavigate={() => toggleDrawer(false)} />
-  });
   if (search) tabs.push({
     value: "search", label: "Search", icon: <Search />,
     content: <SearchPanel search={search} onNavigate={() => toggleDrawer(false)} />
   });
   tabs.push(
-    { value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> },
     { value: "revisions", label: "Revisions", icon: <History />, badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab },
+    { value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> },
   );
 
   return (
