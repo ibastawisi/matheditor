@@ -53,7 +53,7 @@ const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (val
         scrollButtons="auto"
         allowScrollButtonsMobile
         aria-label={title}
-        sx={{ flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}
+        sx={{ flexShrink: 0, px: 1, borderBottom: 1, borderColor: 'divider' }}
       >
         {tabs.map(tab => (
           <Tab
