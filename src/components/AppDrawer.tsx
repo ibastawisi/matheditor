@@ -1,5 +1,5 @@
 "use client"
-import { Badge, Box, IconButton, SwipeableDrawer, Tab, Tabs, Typography } from '@mui/material';
+import { Badge, Box, IconButton, SwipeableDrawer, Tab, Tabs, Typography, type SxProps, type Theme } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useAppStore } from '@/store';
 import { useEffect } from 'react';
@@ -10,6 +10,7 @@ export interface AppDrawerTab {
   icon: React.ReactElement;
   badge?: number;
   content: React.ReactNode;
+  sx?: SxProps<Theme>;
 }
 
 /** The most tabs whose labels fit side by side in the drawer */
@@ -71,7 +72,7 @@ const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (val
         role="tabpanel"
         id={`drawer-tabpanel-${activeTab.value}`}
         aria-labelledby={`drawer-tab-${activeTab.value}`}
-        sx={{ flex: 1, overflowY: 'auto', p: 2 }}
+        sx={[{ flex: 1, overflowY: 'auto', p: 2 }, ...(Array.isArray(activeTab.sx) ? activeTab.sx : activeTab.sx ? [activeTab.sx] : [])]}
       >
         {activeTab.content}
       </Box>}

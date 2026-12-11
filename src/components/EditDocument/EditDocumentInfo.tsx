@@ -16,8 +16,10 @@ import PageSetupSidebar from '@/editor/extensions/pages/sidebar';
 import { EditorTableOfContentsPanel } from '@/editor/extensions/table-of-contents/panel';
 import { EditorSearchPanel } from '@/editor/extensions/search/panel';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
+import { useMeasure } from '@/hooks/useMeasure';
 
 export default function EditDocumentInfo({ editorRef, editor, documentId }: { editorRef: RefObject<LexicalEditor | null>, editor: LexicalEditor | null, documentId: string }) {
+  const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
   const setDiff = useAppStore(state => state.setDiff);
   const createLocalRevision = useAppStore(state => state.createLocalRevision);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
@@ -79,10 +81,28 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     return localRevision;
   }
 
+  const tocTop = localDocument ? Math.floor(titleHeight ?? 0) : 0;
+
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
       {localDocument && <>
-        <Typography component="h2" variant="h6">{localDocument.name}</Typography>
+        <Typography
+          ref={titleRef}
+          component="h2"
+          variant="h6"
+          sx={{
+            alignSelf: 'stretch',
+            position: 'sticky',
+            top: 0,
+            zIndex: 2,
+            pt: 2,
+            pb: 1,
+            bgcolor: 'background.paper',
+            backgroundImage: 'var(--Paper-overlay)',
+          }}
+        >
+          {localDocument.name}
+        </Typography>
         <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>Created: {new Date(localDocument.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
         <Typography variant="subtitle2" gutterBottom sx={{ color: "text.secondary" }}>Updated: {new Date(localDocument.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
         {!cloudDocument && <Typography variant="subtitle2">Author <Chip
@@ -135,8 +155,17 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
       {editor && <>
-        <Divider flexItem sx={{ my: 2 }} />
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'center',
+          alignSelf: 'stretch',
+          position: 'sticky',
+          top: tocTop,
+          zIndex: 1,
+          py: 1,
+          bgcolor: 'background.paper',
+          backgroundImage: 'var(--Paper-overlay)',
+        }}>
           <Toc sx={{ mr: 1 }} />
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
@@ -181,10 +210,11 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     </Box>
   );
 
-  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details }];
+  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined }];
   if (editor) tabs.push({
     value: "search", label: "Search", icon: <Search />,
-    content: <EditorSearchPanel editor={editor} onNavigate={() => toggleDrawer(false)} />
+    content: <EditorSearchPanel editor={editor} onNavigate={() => toggleDrawer(false)} />,
+    sx: { pt: 0 },
   });
   tabs.push({
     value: "revisions", label: "Revisions", icon: <History />,
