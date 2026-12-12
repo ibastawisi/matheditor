@@ -18,7 +18,7 @@ export interface AppDrawerTab {
 /** The most tabs whose labels fit side by side in the drawer */
 const MAX_FULL_WIDTH_TABS = 5;
 
-const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (value: string) => void }> = ({ title, tabs, onChange }) => {
+const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (value: string) => void, scrolled?: boolean }> = ({ title, tabs, onChange, scrolled }) => {
   const open = useAppStore(state => state.drawer);
   const drawerAnimated = useAppStore(state => state.drawerAnimated);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
@@ -70,6 +70,11 @@ const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (val
             px: 2,
             flexShrink: 0,
             ...theme.mixins.toolbar,
+            transition: 'none',
+            ...(scrolled && {
+              background: 'var(--mui-palette-background-default) !important',
+              color: 'text.primary',
+            }),
           })}
         >
           <IconButton aria-label="Close" color="inherit" onClick={handleClose} sx={{ ml: "auto", mr: -1 }}><Close /></IconButton>

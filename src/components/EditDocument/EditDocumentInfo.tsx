@@ -2,7 +2,7 @@ import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Portal, Typography } from '@mui/material';
+import { Avatar, Badge, Box, Button, Chip, Portal, Typography, useScrollTrigger } from '@mui/material';
 import { Close, Compare, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
@@ -73,6 +73,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const showRevisionsBadge = revisionsBadgeContent > 0;
 
   const isDiffViewOpen = useAppStore(state => state.diff.open);
+  const toolbarTrigger = useScrollTrigger({ threshold: 32 });
   const toggleDiffView = async () => {
     if (isDiffViewOpen) return setDiff({ open: false });
     if (unsavedChanges) await saveEditorRevision();
@@ -243,7 +244,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   return (
     <>
-      <AppDrawer title="Document Info" tabs={tabs} />
+      <AppDrawer title="Document Info" tabs={tabs} scrolled={toolbarTrigger && !isDiffViewOpen} />
       {showRevisionsBadge && <Portal container={document.querySelector('#document-info')}>
         <Badge badgeContent={revisionsBadgeContent} color="secondary"></Badge>
       </Portal>}
