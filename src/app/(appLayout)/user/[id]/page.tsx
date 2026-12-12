@@ -9,6 +9,7 @@ import UserDocuments from "@/components/User/UserDocuments";
 import { findRevisionThumbnail } from "@/app/api/utils";
 import { ThumbnailProvider } from "@/app/context/ThumbnailContext";
 import { sortDocuments } from "@/components/DocumentControls/sortDocuments";
+import { Box } from "@mui/material";
 
 const getCachedUser = cache(async (id: string) => await findUser(id));
 const getCachedUserDocuments = cache(async (id: string) => await findPublishedDocumentsByAuthorId(id));
@@ -74,7 +75,7 @@ export default async function Page(
   const params = await props.params;
   const searchParams = await props.searchParams;
   return (
-    <>
+    <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', py: 2 }}>
       <Suspense fallback={<UserCard />}>
         <UserCardWrapper id={params.id} />
       </Suspense>
@@ -86,6 +87,6 @@ export default async function Page(
           sortDirection={searchParams.sortDirection || 'desc'}
         />
       </Suspense>
-    </>
+    </Box>
   );
 }

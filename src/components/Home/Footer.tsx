@@ -8,7 +8,7 @@ const Footer: React.FC = () => {
   const href = `https://github.com/ibastawisi/matheditor${commitHash ? '/commit/' + commitHash.substring(0, 7) : '/'}`;
 
   return (
-    <Box component="footer" sx={{ display: "flex", displayPrint: "none", mt: "auto", gap: 1, zIndex: 1000 }}>
+    <Box component="footer" sx={{ display: "flex", displayPrint: "none", mt: "auto", py: 1, gap: 1, zIndex: 1000 }}>
       <Typography variant="button" component={Link} href={href} target="_blank" sx={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
         v{version} {commitHash?.substring(0, 7)}
       </Typography>

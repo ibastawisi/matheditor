@@ -11,7 +11,7 @@ const Dashboard: React.FC = () => {
   const user = useAppStore(state => state.user);
 
   return (
-    <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, py: 2 }}>
       <UserCard user={user} showActions />
       <StorageChart />
     </Box>
