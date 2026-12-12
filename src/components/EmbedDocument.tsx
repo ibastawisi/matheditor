@@ -4,7 +4,7 @@ import StaticPages from "@/editor/extensions/pages/static";
 const EmbedDocument: React.FC<{ html: string }> = ({ html }) => {
   return (
     <Container
-      className="editor-container"
+      className="app-container"
       sx={{
         display: "flex",
         flexDirection: "column",

@@ -222,7 +222,7 @@ export function StaticPages({ html, containerRef }: {
           their styles come in; once loaded, it restores the position again
           and the page jumps. Without scroll anchoring, the first restore
           holds */}
-      <div className={`document-pages ${PAGES_CSS.host}`} style={hydrating ? { ...frame, overflowAnchor: "none" } : frame} data-static-pages={styleId}>
+      <div className={PAGES_CSS.host} style={hydrating ? { ...frame, overflowAnchor: "none" } : frame} data-static-pages={styleId}>
         <div ref={setRoot} className="document-container" dangerouslySetInnerHTML={{ __html: html }} />
       </div>
       {hydrating && (

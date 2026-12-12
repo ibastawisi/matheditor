@@ -108,11 +108,11 @@ header {
   }
 }
 
-.editor-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
+.document-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
   scroll-margin-top: 1rem;
 }
 
-body:has(#app-toolbar) .editor-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
+body:has(#app-toolbar) .document-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
   scroll-margin-top: calc(56px + 1rem);
 }
 
@@ -200,7 +200,7 @@ body.fullscreen {
 }
 
 @media (min-width: 600px) {
-  body:has(#app-toolbar) .editor-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
+  body:has(#app-toolbar) .document-container :is([id], [target=_self], h1, h2, h3, h4, h5, h6) {
     scroll-margin-top: calc(64px + 1rem);
   }
 }
@@ -224,7 +224,7 @@ body.fullscreen {
     color: rgba(0, 0, 0, 0.87) !important;
   }
 
-  body>*:not(.editor-container):not(:has(.editor-container)) {
+  body>*:not(.document-container):not(:has(.document-container)) {
     display: none !important;
   }
 

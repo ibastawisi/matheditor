@@ -13,10 +13,16 @@ export const Editor: React.FC<React.PropsWithChildren<{
     <Box className="editor-container" sx={{ position: "relative" }}>
       <ToolbarComponent />
       {/* the editor root's parent hosts the pages of a paged document */}
-      <div className="editor-pages">
-        <ContentEditable className="editor-input" ariaLabel="editor input" />
+      <div className="Pages__host">
+        <ContentEditable className="document-container editor-input" ariaLabel="editor input" />
       </div>
-      {onChange && <OnChangePlugin ignoreHistoryMergeTagChange={ignoreHistoryMerge} ignoreSelectionChange onChange={onChange} />}
+      {onChange && (
+        <OnChangePlugin
+          ignoreHistoryMergeTagChange={ignoreHistoryMerge}
+          ignoreSelectionChange
+          onChange={onChange}
+        />
+      )}
       {/* plugins that draw over the document, positioned against the container */}
       {children}
     </Box>
