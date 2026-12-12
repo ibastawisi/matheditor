@@ -14,8 +14,12 @@ import Editor from "../Editor";
 import { EditorHandoff } from "../EditorHandoff";
 import { EditorSkeleton } from "../EditorSkeleton";
 import { generateDocumentHtml, serializeDocumentHtml } from "@/editor/utils/generateDocumentHtml";
+import AppDrawerSkeleton from "../AppDrawerSkeleton";
 
-const EditDocumentInfo = dynamic(() => import('@/components/EditDocument/EditDocumentInfo'), { ssr: false });
+const EditDocumentInfo = dynamic(() => import('@/components/EditDocument/EditDocumentInfo'), {
+  ssr: false,
+  loading: () => <AppDrawerSkeleton tabs={5} />,
+});
 
 /** How long to wait for the live session before editing the copy on this device */
 const LIVE_SYNC_TIMEOUT_MS = 10000;
@@ -43,6 +47,8 @@ const DocumentEditor: React.FC = () => {
   const getCollabSession = useAppStore(state => state.getCollabSession);
   const setDiff = useAppStore(state => state.setDiff);
   const setLive = useAppStore(state => state.setLive);
+  const initialized = useAppStore(state => state.initialized);
+  const hasUserDocument = useAppStore(state => !!document && state.documents.some(d => d.id === document.id));
   const pathname = usePathname();
   const id = pathname.split('/')[2]?.toLowerCase();
   const editorRef = useRef<LexicalEditor>(null);
@@ -118,6 +124,7 @@ const DocumentEditor: React.FC = () => {
       }
       // the live editor's code loads while the session is requested
       if (navigator.onLine) void import('@/editor/extensions/collab/plugin');
+      void import('@/components/EditDocument/EditDocumentInfo');
       // a copy with changes the session may not have can start a session that does not exist yet
       const copy = offlineCopy.current && readLiveHead(editorDocument.id) !== editorDocument.head ? editorDocument : undefined;
       // documents the user cannot edit in the cloud, or that are not there, are edited on this device only
@@ -152,7 +159,10 @@ const DocumentEditor: React.FC = () => {
   const placeholderHtml = useMemo(() => document && session ? serializeDocumentHtml(generateDocumentHtml(document.data)) : "", [document, session]);
 
   if (error) return <SplashScreen title={error.title} subtitle={error.subtitle} />;
-  if (!document || session === undefined) return <SplashScreen title="Loading Document" />;
+  if (!document || session === undefined) return <>
+    <SplashScreen title="Loading Document" />
+    <AppDrawerSkeleton tabs={5} />
+  </>;
 
   const live = session ? {
     documentId: document.id,
@@ -172,6 +182,8 @@ const DocumentEditor: React.FC = () => {
     onCollaborators: (collaborators: Collaborator[]) => setLive({ collaborators }),
   } : undefined;
 
+  const drawerReady = !!editor && (!session || liveLoaded) && (initialized || hasUserDocument);
+
   return <>
     <title>{document.name}</title>
     {showDiff && <DiffView />}
@@ -184,7 +196,7 @@ const DocumentEditor: React.FC = () => {
         </EditorHandoff> :
         <Editor key="local" document={document} editorRef={handleEditor} onChange={handleChange} />}
     </Box>
-    <EditDocumentInfo documentId={document.id} editorRef={editorRef} editor={editor} />
+    {drawerReady ? <EditDocumentInfo documentId={document.id} editorRef={editorRef} editor={editor} /> : <AppDrawerSkeleton tabs={5} />}
   </>;
 }
 

@@ -22,17 +22,26 @@ function ScrollTop() {
   };
 
   return (
-    <Zoom in={trigger}>
-      <Fab color="secondary" size="small" aria-label="scroll back to top" onClick={handleClick}
-        sx={{
-          position: 'fixed', bottom: 16, right: 16, displayPrint: "none", transition: 'bottom 0.3s',
-          '@media (max-width: 496px)': {
-            '&:has(~.editor-container .editor-toolbar #text-format-toggles)': { bottom: 48 }
-          }
-        }}>
-        <KeyboardArrowUp />
-      </Fab>
-    </Zoom >
+    <Box
+      sx={(theme) => ({
+        position: 'fixed',
+        bottom: 16,
+        right: 'calc(16px + var(--drawer-width, 0px))',
+        zIndex: theme.zIndex.speedDial,
+        displayPrint: "none",
+        transition: 'bottom 0.3s, right var(--drawer-transition-duration) var(--drawer-transition-easing)',
+        pointerEvents: trigger ? 'auto' : 'none',
+        '@media (max-width: 496px)': {
+          '&:has(~main .editor-container .editor-toolbar #text-format-toggles)': { bottom: 48 }
+        },
+      })}
+    >
+      <Zoom in={trigger}>
+        <Fab color="secondary" size="small" aria-label="scroll back to top" onClick={handleClick}>
+          <KeyboardArrowUp />
+        </Fab>
+      </Zoom>
+    </Box>
   );
 }
 
@@ -66,6 +75,7 @@ function LivePresence() {
 }
 
 const TopAppBar: React.FC = () => {
+  const drawerOpen = useAppStore(state => state.drawer);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
   const load = useAppStore(state => state.load);
   const pathname = usePathname();
@@ -95,7 +105,13 @@ const TopAppBar: React.FC = () => {
     <>
       {/* keeps the app bar's height in the flow while it is fixed */}
       <Box id="back-to-top-anchor" sx={(theme) => ({ ...theme.mixins.toolbar, displayPrint: "none" })}>
-        <AppBar sx={{ displayPrint: "none", }}>
+        <AppBar sx={{
+          displayPrint: "none",
+          left: 0,
+          right: 'var(--drawer-width, 0px)',
+          width: 'auto',
+          transition: 'right var(--drawer-transition-duration) var(--drawer-transition-easing)',
+        }}>
           <Toolbar id="app-toolbar">
             <Link component={RouterLink} prefetch={false} href="/" sx={{ textDecoration: "none" }}>
               <Box sx={{ display: "flex" }}>
@@ -111,8 +127,11 @@ const TopAppBar: React.FC = () => {
             {showPrintButton && <IconButton aria-label="Print" color="inherit" onClick={handlePrint}>
               <Print />
             </IconButton>}
-            {showDrawerButton && <IconButton id="document-info" aria-label="Document Info" color='inherit' onClick={handleToggleDrawer}
-              sx={{ '& >.MuiBadge-root': { height: '1em', userSelect: 'none', zIndex: -1 } }} ><Info /></IconButton>}
+            {showDrawerButton && <IconButton id="document-info" aria-label="Document Info" aria-expanded={drawerOpen} color='inherit' onClick={handleToggleDrawer}
+              sx={{
+                display: drawerOpen ? 'none' : undefined,
+                '& >.MuiBadge-root': { height: '1em', userSelect: 'none', zIndex: -1 },
+              }} ><Info /></IconButton>}
           </Toolbar>
         </AppBar>
       </Box>

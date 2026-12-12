@@ -8,6 +8,7 @@ import { ShareDocumentForm } from './DocumentActions/Share';
 import DownloadDocument from './DocumentActions/Download';
 import ForkDocument from './DocumentActions/Fork';
 import AppDrawer, { type AppDrawerTab } from './AppDrawer';
+import { useIsPersistentDrawer } from './Layout/drawer';
 import ViewRevisionCard from './ViewRevisionCard';
 import { useSearchParams } from 'next/navigation';
 import { useAppStore } from '@/store';
@@ -21,6 +22,9 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
   const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
   const [tocHeaderRef, { height: tocHeaderHeight }] = useMeasure<HTMLDivElement>();
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
+  const drawerAnimated = useAppStore(state => state.drawerAnimated);
+  const isPersistent = useIsPersistentDrawer();
+  const closeIfTemporary = isPersistent ? undefined : () => toggleDrawer(false);
   const search = useStaticSearch(container);
   useSearchShortcut(!!search);
   const slideTrigger = useScrollTrigger({ disableHysteresis: true });
@@ -127,7 +131,7 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
         <Box sx={{ alignSelf: 'stretch' }}>
-          <StaticTableOfContentsPanel container={container} onNavigate={() => toggleDrawer(false)} scrollMarginTop={tocScrollMarginTop} />
+          <StaticTableOfContentsPanel container={container} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} />
         </Box>
       </>}
     </Box>
@@ -142,7 +146,7 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
   const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: { pt: 0 } }];
   if (search) tabs.push({
     value: "search", label: "Search", icon: <Search />,
-    content: <SearchPanel search={search} onNavigate={() => toggleDrawer(false)} />,
+    content: <SearchPanel search={search} onNavigate={closeIfTemporary} />,
     sx: { pt: 0 },
   });
   tabs.push(
@@ -154,7 +158,16 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
     <>
       <AppDrawer title="Document Info" tabs={tabs} />
       {showFork && <Fab variant="extended" size='medium' component={RouterLink} prefetch={false} href={href}
-        sx={{ position: 'fixed', right: slideTrigger ? 64 : 24, bottom: 16, px: 2, displayPrint: 'none', transition: `right 225ms ease-in-out` }}>
+        sx={{
+          position: 'fixed',
+          right: `calc(${slideTrigger ? 64 : 24}px + var(--drawer-width, 0px))`,
+          bottom: 16,
+          px: 2,
+          displayPrint: 'none',
+          transition: drawerAnimated
+            ? 'right var(--drawer-transition-duration) var(--drawer-transition-easing)'
+            : 'right 225ms ease-in-out',
+        }}>
         {isEditable ? <Edit sx={{ mr: 1 }} /> : <FileCopy sx={{ mr: 1 }} />}{isEditable ? 'Edit' : 'Fork'}
       </Fab>}
       {showRevisionsBadge && <Portal container={document.querySelector('#document-info')}>

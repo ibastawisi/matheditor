@@ -60,7 +60,7 @@ header {
 
 .splash-screen {
   position: fixed;
-  inset: 0;
+  inset: 0 var(--drawer-width, 0px) 0 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -228,7 +228,7 @@ body.fullscreen {
     color: rgba(0, 0, 0, 0.87) !important;
   }
 
-  body>*:not(.editor-container) {
+  body>*:not(.editor-container):not(:has(.editor-container)) {
     display: none !important;
   }
 

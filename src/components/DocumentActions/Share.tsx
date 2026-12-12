@@ -104,13 +104,14 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
 
   const fields = <>
     <Tabs
-      variant="scrollable"
+      variant={variant === 'panel' ? 'fullWidth' : 'scrollable'}
       allowScrollButtonsMobile
       value={format}
       onChange={handleChange}
       aria-label="Share tabs"
+      sx={{ minHeight: 36 }}
     >
-      {formats.map(format => <Tab key={format} label={format} value={format} />)}
+      {formats.map(format => <Tab key={format} label={format} value={format} sx={{ minWidth: 0, minHeight: 36, px: 1, py: 0.75 }} />)}
     </Tabs>
     {!cloudDocument && <Box sx={{ display: 'flex', flexDirection: "column", alignItems: "center", my: 5, gap: 2 }}>
       <CloudOff sx={{ width: 64, height: 64, fontSize: 64 }} />
