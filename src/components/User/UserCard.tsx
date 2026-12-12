@@ -5,6 +5,7 @@ import RouterLink from 'next/link'
 import { memo } from 'react';
 import { signIn, signOut } from "next-auth/react";
 import UserActionMenu from './UserActionMenu';
+import DevLoginButton from './DevLoginButton';
 import { Card, Box, CardActionArea, CardContent, Typography, Skeleton, CardActions, Button, IconButton, Avatar } from '@mui/material';
 import { Google, Share } from '@mui/icons-material';
 import { enqueueSnackbar } from 'notistack';
@@ -59,6 +60,7 @@ const UserCard: React.FC<{ user?: User, showActions?: boolean }> = memo(({ user,
           {showLogin && <Button size='small' startIcon={<Google />} onClick={login}>
             <Typography variant="button" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Login with Google</Typography>
           </Button>}
+          {showLogin && process.env.NODE_ENV === "development" && <DevLoginButton />}
           <Box sx={{ ml: 'auto !important' }}>
             {showActions && user && <UserActionMenu user={user} />}
             {user && <IconButton size="small" aria-label="Share" onClick={handleShare}><Share /></IconButton>}
