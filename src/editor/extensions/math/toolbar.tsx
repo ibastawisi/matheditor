@@ -319,8 +319,9 @@ export default function MathTools({ nodeKey, sx }: { nodeKey: NodeKey, sx?: SxPr
         <Paper square elevation={0} className="math-draw-canvas" sx={{
           position: 'fixed',
           left: 0,
-          right: 0,
+          right: 'var(--drawer-width, 0px)',
           bottom: 0,
+          transition: 'right var(--drawer-transition-duration) var(--drawer-transition-easing)',
           height: DRAW_CANVAS_HEIGHT,
           boxSizing: 'content-box',
           pb: 'env(safe-area-inset-bottom)',

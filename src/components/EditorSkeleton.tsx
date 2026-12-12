@@ -29,7 +29,14 @@ export const EditorSkeleton: React.FC<{ html: string }> = ({ html }) => {
         <AppBar elevation={toolbarTrigger ? 4 : 0} position={toolbarTrigger ? 'fixed' : 'static'}
           sx={{
             background: 'var(--mui-palette-background-default) !important',
-            transition: 'none'
+            ...(toolbarTrigger ? {
+              left: 0,
+              right: 'var(--drawer-width, 0px)',
+              width: 'auto',
+              transition: 'right var(--drawer-transition-duration) var(--drawer-transition-easing)',
+            } : {
+              transition: 'none',
+            }),
           }}>
           <Toolbar className="editor-toolbar" sx={{
             position: "relative", displayPrint: 'none', alignItems: "center",

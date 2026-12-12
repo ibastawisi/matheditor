@@ -186,7 +186,17 @@ export function ToolbarComponent() {
       {/* keeps the toolbar's height in the flow while it is fixed */}
       <Box sx={(theme) => ({ ...theme.mixins.toolbar, displayPrint: "none" })}>
         <AppBar elevation={toolbarTrigger ? 4 : 0} position={toolbarTrigger ? 'fixed' : 'static'}
-          sx={{ background: 'var(--mui-palette-background-default) !important', transition: 'none', }}>
+          sx={{
+            background: 'var(--mui-palette-background-default) !important',
+            ...(toolbarTrigger ? {
+              left: 0,
+              right: 'var(--drawer-width, 0px)',
+              width: 'auto',
+              transition: 'right var(--drawer-transition-duration) var(--drawer-transition-easing)',
+            } : {
+              transition: 'none',
+            }),
+          }}>
           <Toolbar className="editor-toolbar" sx={{ position: "relative", displayPrint: 'none', alignItems: "center", px: '0 !important', py: 1, }}>
             <Container sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", px: toolbarTrigger ? '' : '0 !important', }}>
               <Box sx={{ display: "flex", alignSelf: 'start', my: { xs: 0, sm: 0.5 } }}>

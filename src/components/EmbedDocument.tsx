@@ -9,7 +9,7 @@ const EmbedDocument: React.FC<{ html: string }> = ({ html }) => {
         display: 'flex',
         flexDirection: 'column',
         mx: 'auto',
-        my: 2,
+        my: 1,
         flex: 1,
         position: 'relative'
       }}>
