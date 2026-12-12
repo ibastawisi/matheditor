@@ -1,10 +1,11 @@
 "use client"
-import { AppBar, Badge, Box, Drawer, IconButton, SwipeableDrawer, Tab, Tabs, type SxProps, type Theme } from '@mui/material';
+import { AppBar, Badge, Box, Drawer, IconButton, SwipeableDrawer, Tab, Tabs, Toolbar, type SxProps, type Theme } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useAppStore } from '@/store';
 import { useEffectEvent, useLayoutEffect } from 'react';
 import { readSearchFromUrl } from '@/editor/extensions/search/core';
 import { DRAWER_WIDTH, useIsPersistentDrawer } from './Layout/drawer';
+import { TopAppBarActions } from './Layout/TopAppBar';
 
 export interface AppDrawerTab {
   value: string;
@@ -64,24 +65,24 @@ const AppDrawer: React.FC<{ title: string, tabs: AppDrawerTab[], onChange?: (val
         <AppBar
           position="static"
           component="div"
-          sx={(theme) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            px: 2,
+          sx={{
             flexShrink: 0,
-            ...theme.mixins.toolbar,
             transition: 'none',
             ...(scrolled && {
               background: 'var(--mui-palette-background-default) !important',
               color: 'text.primary',
             }),
-          })}
+          }}
         >
-          <IconButton aria-label="Close" color="inherit" onClick={handleClose} sx={{ ml: "auto", mr: -1 }}><Close /></IconButton>
+          <Toolbar sx={{ justifyContent: 'flex-end' }}>
+            <TopAppBarActions />
+            <IconButton aria-label="Close" color="inherit" onClick={handleClose}><Close /></IconButton>
+          </Toolbar>
         </AppBar>
       ) : (
-        <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 1, flexShrink: 0 }}>
-          <IconButton aria-label="Close" onClick={handleClose} sx={{ ml: "auto", mr: -1 }}><Close /></IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', px: 2, pt: 1, flexShrink: 0 }}>
+          <TopAppBarActions />
+          <IconButton aria-label="Close" color="inherit" onClick={handleClose} sx={{ mr: -1 }}><Close /></IconButton>
         </Box>
       )}
       <Tabs

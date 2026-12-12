@@ -74,17 +74,48 @@ function LivePresence() {
   );
 }
 
+export function TopAppBarActions({ inert }: { inert?: boolean }) {
+  const pathname = usePathname();
+  const showPrintButton = !!['/edit', '/view', '/playground'].find(path => pathname.startsWith(path));
+  const user = useAppStore(state => state.user);
+  const handlePrint = () => { window.print(); };
+
+  return (
+    <>
+      <LivePresence />
+      <IconButton
+        component={RouterLink}
+        prefetch={false}
+        href="/dashboard"
+        aria-label="Dashboard"
+        tabIndex={inert ? -1 : undefined}
+        sx={inert ? { pointerEvents: 'none' } : undefined}
+      >
+        <Avatar alt={user?.name} src={user?.image ?? undefined} sx={{ width: 30, height: 30 }} />
+      </IconButton>
+      {showPrintButton && (
+        <IconButton
+          aria-label="Print"
+          color="inherit"
+          onClick={handlePrint}
+          tabIndex={inert ? -1 : undefined}
+          sx={inert ? { pointerEvents: 'none' } : undefined}
+        >
+          <Print />
+        </IconButton>
+      )}
+    </>
+  );
+}
+
 const TopAppBar: React.FC = () => {
   const drawerOpen = useAppStore(state => state.drawer);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
   const load = useAppStore(state => state.load);
   const pathname = usePathname();
-  const showPrintButton = !!['/edit', '/view', '/playground'].find(path => pathname.startsWith(path));
   const showDrawerButton = !!['/edit', '/view'].find(path => pathname.startsWith(path));
   const initialized = useAppStore(state => state.initialized);
-  const user = useAppStore(state => state.user);
 
-  const handlePrint = () => { window.print(); }
   const handleToggleDrawer = () => { toggleDrawer(); }
 
   const handleResize = () => {
@@ -120,18 +151,13 @@ const TopAppBar: React.FC = () => {
               </Box>
             </Link>
             <Box sx={{ flexGrow: 1 }} />
-            <LivePresence />
-            <IconButton component={RouterLink} prefetch={false} href="/dashboard" aria-label="Dashboard">
-              <Avatar alt={user?.name} src={user?.image ?? undefined} sx={{ width: 30, height: 30 }} />
-            </IconButton>
-            {showPrintButton && <IconButton aria-label="Print" color="inherit" onClick={handlePrint}>
-              <Print />
-            </IconButton>}
-            {showDrawerButton && <IconButton id="document-info" aria-label="Document Info" aria-expanded={drawerOpen} color='inherit' onClick={handleToggleDrawer}
-              sx={{
-                display: drawerOpen ? 'none' : undefined,
-                '& >.MuiBadge-root': { height: '1em', userSelect: 'none', zIndex: -1 },
-              }} ><Info /></IconButton>}
+            <Box id="app-toolbar-actions" sx={{ display: drawerOpen ? 'none' : 'flex', alignItems: 'center' }}>
+              <TopAppBarActions />
+              {showDrawerButton && <IconButton id="document-info" aria-label="Document Info" aria-expanded={drawerOpen} color='inherit' onClick={handleToggleDrawer}
+                sx={{
+                  '& >.MuiBadge-root': { height: '1em', userSelect: 'none', zIndex: -1 },
+                }} ><Info /></IconButton>}
+            </Box>
           </Toolbar>
         </AppBar>
       </Box>

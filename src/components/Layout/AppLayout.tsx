@@ -30,7 +30,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
               '&:has(.drawer-skeleton)': {
                 '--drawer-width': `${DRAWER_WIDTH}px`,
                 '--drawer-transition-duration': '0ms',
-                '& #document-info': {
+                '& #app-toolbar-actions': {
                   display: 'none',
                 },
               },

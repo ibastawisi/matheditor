@@ -1,7 +1,8 @@
 "use client"
-import { AppBar, IconButton, Paper } from "@mui/material";
+import { AppBar, IconButton, Paper, Toolbar } from "@mui/material";
 import { Close } from "@mui/icons-material";
 import { DRAWER_WIDTH, PERSISTENT_DRAWER_BREAKPOINT } from "./Layout/drawer";
+import { TopAppBarActions } from "./Layout/TopAppBar";
 
 const AppDrawerSkeleton: React.FC<{ tabs?: number }> = () => {
   return (
@@ -29,17 +30,14 @@ const AppDrawerSkeleton: React.FC<{ tabs?: number }> = () => {
       <AppBar
         position="static"
         component="div"
-        sx={(theme) => ({
-          flexDirection: "row",
-          alignItems: "center",
-          px: 2,
-          flexShrink: 0,
-          ...theme.mixins.toolbar,
-        })}
+        sx={{ flexShrink: 0 }}
       >
-        <IconButton aria-label="Close" color="inherit" tabIndex={-1} sx={{ ml: "auto", mr: -1, pointerEvents: "none" }}>
-          <Close />
-        </IconButton>
+        <Toolbar sx={{ justifyContent: "flex-end" }}>
+          <TopAppBarActions inert />
+          <IconButton aria-label="Close" color="inherit" tabIndex={-1} sx={{ pointerEvents: "none" }}>
+            <Close />
+          </IconButton>
+        </Toolbar>
       </AppBar>
     </Paper>
   );
