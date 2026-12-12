@@ -2,8 +2,8 @@ import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Divider, Portal, Typography } from '@mui/material';
-import { Close, Compare, Description, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
+import { Avatar, Badge, Box, Button, Chip, Portal, Typography } from '@mui/material';
+import { Close, Compare, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
 import RouterLink from "next/link";
@@ -12,6 +12,7 @@ import DownloadDocument from '../DocumentActions/Download';
 import ForkDocument from '../DocumentActions/Fork';
 import { EditDocumentForm } from '../DocumentActions/Edit';
 import AppDrawer, { type AppDrawerTab } from '../AppDrawer';
+import { useIsPersistentDrawer } from '../Layout/drawer';
 import PageSetupSidebar from '@/editor/extensions/pages/sidebar';
 import { EditorTableOfContentsPanel } from '@/editor/extensions/table-of-contents/panel';
 import { EditorSearchPanel } from '@/editor/extensions/search/panel';
@@ -24,6 +25,8 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const setDiff = useAppStore(state => state.setDiff);
   const createLocalRevision = useAppStore(state => state.createLocalRevision);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
+  const isPersistent = useIsPersistentDrawer();
+  const closeIfTemporary = isPersistent ? undefined : () => toggleDrawer(false);
   const user = useAppStore(state => state.user);
   const userDocument = useAppStore(state => state.documents.find(d => d.id === documentId));
   const localDocument = userDocument?.local;
@@ -173,7 +176,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
           <Typography component="h3" variant="h6">Table of Contents</Typography>
         </Box>
         <Box sx={{ alignSelf: 'stretch' }}>
-          <EditorTableOfContentsPanel editor={editor} onNavigate={() => toggleDrawer(false)} scrollMarginTop={tocScrollMarginTop} />
+          <EditorTableOfContentsPanel editor={editor} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} />
         </Box>
       </>}
     </Box>
@@ -181,9 +184,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const revisionsTab = (
     <Grid container spacing={1}>
-      <Grid size={{ xs: 12 }} sx={stickyHeaderSx}>
-        <History sx={{ mr: 1 }} />
-        <Typography component="h3" variant="h6">Revisions</Typography>
+      <Grid size={{ xs: 12 }} sx={{ ...stickyHeaderSx, pb: 0}}>
         <Button sx={{ ml: 'auto' }} onClick={toggleDiffView} disabled={!isDiffViewOpen && documentRevisions.length === 0} endIcon={isDiffViewOpen ? <Close /> : <Compare />}>
           {isDiffViewOpen ? "Exit" : "Compare"}
         </Button>
@@ -196,19 +197,10 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const settingsTab = (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {showDocumentSettings && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={stickyHeaderSx}>
-          <Settings sx={{ mr: 1 }} />
-          <Typography component="h3" variant="h6">Document</Typography>
-        </Box>
         <EditDocumentForm userDocument={userDocument} />
       </Box>}
-      {showDocumentSettings && editor && <Divider flexItem sx={{ mt: 2, mb: 1 }} />}
       {editor && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={stickyHeaderSx}>
-          <Description sx={{ mr: 1 }} />
-          <Typography component="h3" variant="h6">Page</Typography>
-        </Box>
-        <PageSetupSidebar editor={editor} onClose={() => toggleDrawer(false)} />
+        <PageSetupSidebar editor={editor} onClose={closeIfTemporary} />
       </Box>}
     </Box>
   );
@@ -216,7 +208,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined }];
   if (editor) tabs.push({
     value: "search", label: "Search", icon: <Search />,
-    content: <EditorSearchPanel editor={editor} onNavigate={() => toggleDrawer(false)} />,
+    content: <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} />,
     sx: { pt: 0 },
   });
   tabs.push({

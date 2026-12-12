@@ -14,7 +14,11 @@ export default function useSearchShortcut(enabled: boolean, onOpen?: () => void)
     setDrawerTab("search");
     toggleDrawer(true);
     // the search may be open already, when it does not focus itself
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-document-search]")?.select());
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>("[data-document-search]");
+      input?.focus();
+      input?.select();
+    });
   });
 
   useEffect(() => {
