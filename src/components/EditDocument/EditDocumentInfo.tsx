@@ -2,7 +2,7 @@ import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Portal, Skeleton, Typography } from '@mui/material';
+import { Avatar, Badge, Box, Button, Chip, Portal, Typography } from '@mui/material';
 import { Close, Compare, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
@@ -17,42 +17,14 @@ import { useIsPersistentDrawer } from '../Layout/drawer';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
 import { useMeasure } from '@/hooks/useMeasure';
 
-const tocSkeleton = (
-  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-    <Skeleton variant="rounded" width="85%" height={28} />
-    <Skeleton variant="rounded" width="70%" height={28} />
-    <Skeleton variant="rounded" width="78%" height={28} />
-  </Box>
-);
-
-const searchSkeleton = (
-  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 2 }}>
-    <Skeleton variant="rounded" height={40} />
-    <Box sx={{ display: 'flex', gap: 2 }}>
-      <Skeleton variant="rounded" width={100} height={24} />
-      <Skeleton variant="rounded" width={100} height={24} />
-    </Box>
-  </Box>
-);
-
-const pageSetupSkeleton = (
-  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1 }}>
-    <Skeleton variant="rounded" width={120} height={28} />
-    <Skeleton variant="text" width="80%" height={20} />
-  </Box>
-);
-
-const PageSetupSidebar = dynamic(() => import('@/editor/extensions/pages/sidebar'), {
-  ssr: false,
-  loading: () => pageSetupSkeleton,
-});
+const PageSetupSidebar = dynamic(() => import('@/editor/extensions/pages/sidebar'), { ssr: false });
 const EditorTableOfContentsPanel = dynamic(
   () => import('@/editor/extensions/table-of-contents/panel').then((m) => ({ default: m.EditorTableOfContentsPanel })),
-  { ssr: false, loading: () => tocSkeleton },
+  { ssr: false },
 );
 const EditorSearchPanel = dynamic(
   () => import('@/editor/extensions/search/panel').then((m) => ({ default: m.EditorSearchPanel })),
-  { ssr: false, loading: () => searchSkeleton },
+  { ssr: false },
 );
 
 export default function EditDocumentInfo({ editorRef, editor, documentId }: { editorRef: RefObject<LexicalEditor | null>, editor: LexicalEditor | null, documentId: string }) {
@@ -64,7 +36,6 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const isPersistent = useIsPersistentDrawer();
   const closeIfTemporary = isPersistent ? undefined : () => toggleDrawer(false);
   const user = useAppStore(state => state.user);
-  const initialized = useAppStore(state => state.initialized);
   const userDocument = useAppStore(state =>
     state.documents.find(d =>
       d.id === documentId ||
@@ -144,17 +115,6 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
-      {!userDocument && !initialized && <Box sx={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 1, pt: 2 }}>
-        <Skeleton variant="text" width="65%" height={32} />
-        <Skeleton variant="text" width="55%" height={20} />
-        <Skeleton variant="text" width="60%" height={20} />
-        <Skeleton variant="rounded" width={132} height={32} sx={{ borderRadius: 4 }} />
-        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
-          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
-          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
-        </Box>
-      </Box>}
       {localDocument && <>
         <Typography
           ref={titleRef}
@@ -224,13 +184,15 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <ForkDocument userDocument={userDocument} variant="button" />
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
-      <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
-        <Toc sx={{ mr: 1 }} />
-        <Typography component="h3" variant="h6">Table of Contents</Typography>
-      </Box>
-      <Box sx={{ alignSelf: 'stretch' }}>
-        {editor ? <EditorTableOfContentsPanel editor={editor} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} /> : tocSkeleton}
-      </Box>
+      {editor && <>
+        <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
+          <Toc sx={{ mr: 1 }} />
+          <Typography component="h3" variant="h6">Table of Contents</Typography>
+        </Box>
+        <Box sx={{ alignSelf: 'stretch' }}>
+          <EditorTableOfContentsPanel editor={editor} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} />
+        </Box>
+      </>}
     </Box>
   );
 
@@ -251,9 +213,9 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
       {showDocumentSettings && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <EditDocumentForm userDocument={userDocument} />
       </Box>}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {editor ? <PageSetupSidebar editor={editor} onClose={closeIfTemporary} /> : pageSetupSkeleton}
-      </Box>
+      {editor && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <PageSetupSidebar editor={editor} onClose={closeIfTemporary} />
+      </Box>}
     </Box>
   );
 
@@ -261,7 +223,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     { value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined },
     {
       value: "search", label: "Search", icon: <Search />,
-      content: editor ? <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} /> : searchSkeleton,
+      content: editor && <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} />,
       sx: { pt: 0 },
     },
     {
@@ -271,12 +233,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     },
     {
       value: "share", label: "Share", icon: <Share />,
-      content: userDocument ? <ShareDocumentForm userDocument={userDocument} /> : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Skeleton variant="rounded" height={36} />
-          <Skeleton variant="rounded" height={120} />
-        </Box>
-      ),
+      content: userDocument && <ShareDocumentForm userDocument={userDocument} />,
     },
     {
       value: "settings", label: "Settings", icon: <Settings />, content: settingsTab,
