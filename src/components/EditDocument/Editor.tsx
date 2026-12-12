@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { Suspense, useEffect, useState, useRef, useCallback } from "react";
 import SplashScreen from "../SplashScreen";
 import { Collaborator, CollabSession, CollabStatus, EditorDocument } from '@/types';
 import { useAppStore } from '@/store';
@@ -7,19 +7,14 @@ import { usePathname } from "next/navigation";
 import type { EditorState, LexicalEditor } from "lexical";
 import { v4 as uuidv4 } from 'uuid';
 import dynamic from "next/dynamic";
-import DiffView from "../Diff";
 import { Box, debounce } from "@mui/material";
 import { enqueueSnackbar } from "notistack";
-import Editor from "../Editor";
 import { EditorHandoff } from "../EditorHandoff";
 import { EditorSkeleton } from "../EditorSkeleton";
-import { generateDocumentHtml, serializeDocumentHtml } from "@/editor/utils/generateDocumentHtml";
-import AppDrawerSkeleton from "../AppDrawerSkeleton";
+import EditDocumentInfo from "./EditDocumentInfo";
 
-const EditDocumentInfo = dynamic(() => import('@/components/EditDocument/EditDocumentInfo'), {
-  ssr: false,
-  loading: () => <AppDrawerSkeleton tabs={5} />,
-});
+const Editor = dynamic(() => import("../Editor"), { ssr: false });
+const DiffView = dynamic(() => import("../Diff"), { ssr: false });
 
 /** How long to wait for the live session before editing the copy on this device */
 const LIVE_SYNC_TIMEOUT_MS = 10000;
@@ -47,13 +42,12 @@ const DocumentEditor: React.FC = () => {
   const getCollabSession = useAppStore(state => state.getCollabSession);
   const setDiff = useAppStore(state => state.setDiff);
   const setLive = useAppStore(state => state.setLive);
-  const initialized = useAppStore(state => state.initialized);
-  const hasUserDocument = useAppStore(state => !!document && state.documents.some(d => d.id === document.id));
   const pathname = usePathname();
   const id = pathname.split('/')[2]?.toLowerCase();
   const editorRef = useRef<LexicalEditor>(null);
-  // the drawer's tabs that work on the editor show once it is created
+  // the drawer's editor-dependent sections load once the editor is created
   const [editor, setEditor] = useState<LexicalEditor | null>(null);
+  const [placeholderHtml, setPlaceholderHtml] = useState("");
   const handleEditor = useCallback((editor: LexicalEditor) => {
     editorRef.current = editor;
     setEditor(editor);
@@ -110,6 +104,7 @@ const DocumentEditor: React.FC = () => {
 
   useEffect(() => {
     const loadDocument = async (id: string) => {
+      void import('../Editor');
       let { data: editorDocument } = await getLocalDocument(id);
       if (editorDocument) {
         offlineCopy.current = editorDocument;
@@ -124,7 +119,6 @@ const DocumentEditor: React.FC = () => {
       }
       // the live editor's code loads while the session is requested
       if (navigator.onLine) void import('@/editor/extensions/collab/plugin');
-      void import('@/components/EditDocument/EditDocumentInfo');
       // a copy with changes the session may not have can start a session that does not exist yet
       const copy = offlineCopy.current && readLiveHead(editorDocument.id) !== editorDocument.head ? editorDocument : undefined;
       // documents the user cannot edit in the cloud, or that are not there, are edited on this device only
@@ -132,6 +126,10 @@ const DocumentEditor: React.FC = () => {
       if (liveSession?.seededFromCopy) {
         offlineCopy.current = null;
         writeLiveHead(editorDocument.id, editorDocument.head);
+      }
+      if (liveSession) {
+        const { generateDocumentHtml, serializeDocumentHtml } = await import("@/editor/utils/generateDocumentHtml");
+        setPlaceholderHtml(serializeDocumentHtml(generateDocumentHtml(editorDocument.data)));
       }
       setSession(liveSession ?? null);
       setDocument(editorDocument);
@@ -155,16 +153,9 @@ const DocumentEditor: React.FC = () => {
     };
   }, [session]);
 
-  // the copy on this device stands in for the live editor until the session's content arrives
-  const placeholderHtml = useMemo(() => document && session ? serializeDocumentHtml(generateDocumentHtml(document.data)) : "", [document, session]);
-
   if (error) return <SplashScreen title={error.title} subtitle={error.subtitle} />;
-  if (!document || session === undefined) return <>
-    <SplashScreen title="Loading Document" />
-    <AppDrawerSkeleton tabs={5} />
-  </>;
 
-  const live = session ? {
+  const live = document && session ? {
     documentId: document.id,
     session,
     refreshToken: async () => (await getCollabSession(document.id)).data?.token ?? null,
@@ -182,21 +173,30 @@ const DocumentEditor: React.FC = () => {
     onCollaborators: (collaborators: Collaborator[]) => setLive({ collaborators }),
   } : undefined;
 
-  const drawerReady = !!editor && (!session || liveLoaded) && (initialized || hasUserDocument);
+  const editorReady = !!editor && (!session || liveLoaded);
+  const documentId = document?.id ?? id;
 
   return <>
-    <title>{document.name}</title>
-    {showDiff && <DiffView />}
-    {/* hidden rather than unmounted, so that it keeps its history and selection */}
-    <Box sx={{ display: showDiff ? "none" : "contents" }}>
-      {/* a new editor when the live session is left before it synced */}
-      {session ?
-        <EditorHandoff key="live" fallback={<EditorSkeleton html={placeholderHtml} />} loaded={liveLoaded}>
-          <Editor document={document} editorRef={handleEditor} onChange={handleChange} live={live} />
-        </EditorHandoff> :
-        <Editor key="local" document={document} editorRef={handleEditor} onChange={handleChange} />}
-    </Box>
-    {drawerReady ? <EditDocumentInfo documentId={document.id} editorRef={editorRef} editor={editor} /> : <AppDrawerSkeleton tabs={5} />}
+    {document && <title>{document.name}</title>}
+    {!document || session === undefined ? (
+      <SplashScreen title="Loading Document" />
+    ) : (
+      <>
+        {showDiff && <DiffView />}
+        {/* hidden rather than unmounted, so that it keeps its history and selection */}
+        <Box sx={{ display: showDiff ? "none" : "contents" }}>
+          {/* a new editor when the live session is left before it synced */}
+          {session ?
+            <EditorHandoff key="live" fallback={<EditorSkeleton html={placeholderHtml} />} loaded={liveLoaded}>
+              <Editor document={document} editorRef={handleEditor} onChange={handleChange} live={live} />
+            </EditorHandoff> :
+            <Suspense fallback={<SplashScreen title="Loading Document" />}>
+              <Editor key="local" document={document} editorRef={handleEditor} onChange={handleChange} />
+            </Suspense>}
+        </Box>
+      </>
+    )}
+    {documentId && <EditDocumentInfo documentId={documentId} editorRef={editorRef} editor={editorReady ? editor : null} />}
   </>;
 }
 

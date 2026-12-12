@@ -2,10 +2,11 @@ import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Portal, Typography } from '@mui/material';
+import { Avatar, Badge, Box, Button, Chip, Portal, Skeleton, Typography } from '@mui/material';
 import { Close, Compare, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
+import dynamic from "next/dynamic";
 import RouterLink from "next/link";
 import { ShareDocumentForm } from '../DocumentActions/Share';
 import DownloadDocument from '../DocumentActions/Download';
@@ -13,11 +14,46 @@ import ForkDocument from '../DocumentActions/Fork';
 import { EditDocumentForm } from '../DocumentActions/Edit';
 import AppDrawer, { type AppDrawerTab } from '../AppDrawer';
 import { useIsPersistentDrawer } from '../Layout/drawer';
-import PageSetupSidebar from '@/editor/extensions/pages/sidebar';
-import { EditorTableOfContentsPanel } from '@/editor/extensions/table-of-contents/panel';
-import { EditorSearchPanel } from '@/editor/extensions/search/panel';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
 import { useMeasure } from '@/hooks/useMeasure';
+
+const tocSkeleton = (
+  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+    <Skeleton variant="rounded" width="85%" height={28} />
+    <Skeleton variant="rounded" width="70%" height={28} />
+    <Skeleton variant="rounded" width="78%" height={28} />
+  </Box>
+);
+
+const searchSkeleton = (
+  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 2 }}>
+    <Skeleton variant="rounded" height={40} />
+    <Box sx={{ display: 'flex', gap: 2 }}>
+      <Skeleton variant="rounded" width={100} height={24} />
+      <Skeleton variant="rounded" width={100} height={24} />
+    </Box>
+  </Box>
+);
+
+const pageSetupSkeleton = (
+  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1 }}>
+    <Skeleton variant="rounded" width={120} height={28} />
+    <Skeleton variant="text" width="80%" height={20} />
+  </Box>
+);
+
+const PageSetupSidebar = dynamic(() => import('@/editor/extensions/pages/sidebar'), {
+  ssr: false,
+  loading: () => pageSetupSkeleton,
+});
+const EditorTableOfContentsPanel = dynamic(
+  () => import('@/editor/extensions/table-of-contents/panel').then((m) => ({ default: m.EditorTableOfContentsPanel })),
+  { ssr: false, loading: () => tocSkeleton },
+);
+const EditorSearchPanel = dynamic(
+  () => import('@/editor/extensions/search/panel').then((m) => ({ default: m.EditorSearchPanel })),
+  { ssr: false, loading: () => searchSkeleton },
+);
 
 export default function EditDocumentInfo({ editorRef, editor, documentId }: { editorRef: RefObject<LexicalEditor | null>, editor: LexicalEditor | null, documentId: string }) {
   const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
@@ -28,7 +64,14 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const isPersistent = useIsPersistentDrawer();
   const closeIfTemporary = isPersistent ? undefined : () => toggleDrawer(false);
   const user = useAppStore(state => state.user);
-  const userDocument = useAppStore(state => state.documents.find(d => d.id === documentId));
+  const initialized = useAppStore(state => state.initialized);
+  const userDocument = useAppStore(state =>
+    state.documents.find(d =>
+      d.id === documentId ||
+      d.local?.handle?.toLowerCase() === documentId ||
+      d.cloud?.handle?.toLowerCase() === documentId
+    )
+  );
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
   const isCloud = !!cloudDocument;
@@ -101,6 +144,17 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
+      {!userDocument && !initialized && <Box sx={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 1, pt: 2 }}>
+        <Skeleton variant="text" width="65%" height={32} />
+        <Skeleton variant="text" width="55%" height={20} />
+        <Skeleton variant="text" width="60%" height={20} />
+        <Skeleton variant="rounded" width={132} height={32} sx={{ borderRadius: 4 }} />
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
+          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
+          <Skeleton variant="rounded" height={36} sx={{ flex: 1 }} />
+        </Box>
+      </Box>}
       {localDocument && <>
         <Typography
           ref={titleRef}
@@ -170,22 +224,20 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
         <ForkDocument userDocument={userDocument} variant="button" />
         <DownloadDocument userDocument={userDocument} variant="button" />
       </Box>}
-      {editor && <>
-        <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
-          <Toc sx={{ mr: 1 }} />
-          <Typography component="h3" variant="h6">Table of Contents</Typography>
-        </Box>
-        <Box sx={{ alignSelf: 'stretch' }}>
-          <EditorTableOfContentsPanel editor={editor} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} />
-        </Box>
-      </>}
+      <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
+        <Toc sx={{ mr: 1 }} />
+        <Typography component="h3" variant="h6">Table of Contents</Typography>
+      </Box>
+      <Box sx={{ alignSelf: 'stretch' }}>
+        {editor ? <EditorTableOfContentsPanel editor={editor} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} /> : tocSkeleton}
+      </Box>
     </Box>
   );
 
   const revisionsTab = (
     <Grid container spacing={1}>
       <Grid size={{ xs: 12 }} sx={{ ...stickyHeaderSx, pb: 0}}>
-        <Button sx={{ ml: 'auto' }} onClick={toggleDiffView} disabled={!isDiffViewOpen && documentRevisions.length === 0} endIcon={isDiffViewOpen ? <Close /> : <Compare />}>
+        <Button sx={{ ml: 'auto' }} onClick={toggleDiffView} disabled={!isDiffViewOpen && (documentRevisions.length === 0 || (unsavedChanges && !editor))} endIcon={isDiffViewOpen ? <Close /> : <Compare />}>
           {isDiffViewOpen ? "Exit" : "Compare"}
         </Button>
       </Grid>
@@ -199,28 +251,38 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
       {showDocumentSettings && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <EditDocumentForm userDocument={userDocument} />
       </Box>}
-      {editor && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <PageSetupSidebar editor={editor} onClose={closeIfTemporary} />
-      </Box>}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {editor ? <PageSetupSidebar editor={editor} onClose={closeIfTemporary} /> : pageSetupSkeleton}
+      </Box>
     </Box>
   );
 
-  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined }];
-  if (editor) tabs.push({
-    value: "search", label: "Search", icon: <Search />,
-    content: <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} />,
-    sx: { pt: 0 },
-  });
-  tabs.push({
-    value: "revisions", label: "Revisions", icon: <History />,
-    badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab,
-    sx: { pt: 0 },
-  });
-  if (userDocument) tabs.push({ value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> });
-  if (editor || showDocumentSettings) tabs.push({
-    value: "settings", label: "Settings", icon: <Settings />, content: settingsTab,
-    sx: { pt: 0 },
-  });
+  const tabs: AppDrawerTab[] = [
+    { value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined },
+    {
+      value: "search", label: "Search", icon: <Search />,
+      content: editor ? <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} /> : searchSkeleton,
+      sx: { pt: 0 },
+    },
+    {
+      value: "revisions", label: "Revisions", icon: <History />,
+      badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab,
+      sx: { pt: 0 },
+    },
+    {
+      value: "share", label: "Share", icon: <Share />,
+      content: userDocument ? <ShareDocumentForm userDocument={userDocument} /> : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Skeleton variant="rounded" height={36} />
+          <Skeleton variant="rounded" height={120} />
+        </Box>
+      ),
+    },
+    {
+      value: "settings", label: "Settings", icon: <Settings />, content: settingsTab,
+      sx: { pt: 0 },
+    },
+  ];
 
   return (
     <>

@@ -16,7 +16,7 @@ const ViewDocument: React.FC<{ cloudDocument: CloudDocument, user?: User, html: 
   useStaticHashNavigation(container);
   return <>
     <StaticPages html={html} containerRef={setContainer} />
-    {container ? <ViewDocumentInfo cloudDocument={cloudDocument} user={user} container={container} /> : <AppDrawerSkeleton tabs={4} />}
+    <ViewDocumentInfo cloudDocument={cloudDocument} user={user} container={container} />
   </>
 }
 

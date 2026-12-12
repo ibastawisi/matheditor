@@ -1,7 +1,7 @@
 "use client"
 import { CloudDocument, User } from '@/types';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Divider, Fab, Portal, Typography, useScrollTrigger } from '@mui/material';
+import { Avatar, Badge, Box, Button, Chip, Fab, Portal, Skeleton, Typography, useScrollTrigger } from '@mui/material';
 import { Edit, FileCopy, Print, History, Info, Search, Share, Toc } from '@mui/icons-material';
 import RouterLink from "next/link";
 import { ShareDocumentForm } from './DocumentActions/Share';
@@ -115,25 +115,31 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
         {isEditable && <DownloadDocument userDocument={userDocument} variant="button" />}
         {isEditable && <Button variant="outlined" component={RouterLink} prefetch={false} href={`/edit/${handle}`} startIcon={<Edit />}>Edit</Button>}
       </Box>
-      {container && <>
-        <Box ref={tocHeaderRef} sx={{
-          display: 'flex',
-          alignItems: 'center',
-          alignSelf: 'stretch',
-          position: 'sticky',
-          top: tocTop,
-          zIndex: 1,
-          py: 1,
-          bgcolor: 'background.paper',
-          backgroundImage: 'var(--Paper-overlay)',
-        }}>
-          <Toc sx={{ mr: 1 }} />
-          <Typography component="h3" variant="h6">Table of Contents</Typography>
-        </Box>
-        <Box sx={{ alignSelf: 'stretch' }}>
+      <Box ref={tocHeaderRef} sx={{
+        display: 'flex',
+        alignItems: 'center',
+        alignSelf: 'stretch',
+        position: 'sticky',
+        top: tocTop,
+        zIndex: 1,
+        py: 1,
+        bgcolor: 'background.paper',
+        backgroundImage: 'var(--Paper-overlay)',
+      }}>
+        <Toc sx={{ mr: 1 }} />
+        <Typography component="h3" variant="h6">Table of Contents</Typography>
+      </Box>
+      <Box sx={{ alignSelf: 'stretch' }}>
+        {container ? (
           <StaticTableOfContentsPanel container={container} onNavigate={closeIfTemporary} scrollMarginTop={tocScrollMarginTop} />
-        </Box>
-      </>}
+        ) : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Skeleton variant="rounded" width="85%" height={28} />
+            <Skeleton variant="rounded" width="70%" height={28} />
+            <Skeleton variant="rounded" width="78%" height={28} />
+          </Box>
+        )}
+      </Box>
     </Box>
   );
 
@@ -143,16 +149,26 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
     </Grid>
   );
 
-  const tabs: AppDrawerTab[] = [{ value: "details", label: "Details", icon: <Info />, content: details, sx: { pt: 0 } }];
-  if (search) tabs.push({
-    value: "search", label: "Search", icon: <Search />,
-    content: <SearchPanel search={search} onNavigate={closeIfTemporary} />,
-    sx: { pt: 0 },
-  });
-  tabs.push(
+  const tabs: AppDrawerTab[] = [
+    { value: "details", label: "Details", icon: <Info />, content: details, sx: { pt: 0 } },
+    {
+      value: "search", label: "Search", icon: <Search />,
+      content: search ? (
+        <SearchPanel search={search} onNavigate={closeIfTemporary} />
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 2 }}>
+          <Skeleton variant="rounded" height={40} />
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <Skeleton variant="rounded" width={100} height={24} />
+            <Skeleton variant="rounded" width={100} height={24} />
+          </Box>
+        </Box>
+      ),
+      sx: { pt: 0 },
+    },
     { value: "revisions", label: "Revisions", icon: <History />, badge: showRevisionsBadge ? revisionsBadgeContent : undefined, content: revisionsTab },
     { value: "share", label: "Share", icon: <Share />, content: <ShareDocumentForm userDocument={userDocument} /> },
-  );
+  ];
 
   return (
     <>
