@@ -6,6 +6,7 @@ import { generateDocumentHtml, serializeDocumentHtml, type DocumentHtml } from '
 import { addSignedUrls } from '@/editor/utils/addSignedUrls';
 import StaticPages from '@/editor/extensions/pages/static';
 import NProgress from 'nprogress';
+import { Box } from '@mui/material';
 
 /**
  * The changes between two revisions, laid out on the pages of the new one.
@@ -67,9 +68,10 @@ const DiffView = () => {
   if (!html) return null;
 
   return (
-    <div className='diff-container'>
+    <>
+      <Box sx={{ py: 1 }} />
       <StaticPages html={html} />
-    </div>
+    </>
   );
 }
 

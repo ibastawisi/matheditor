@@ -179,16 +179,12 @@ body.fullscreen {
   transform: none !important;
 }
 
-.diff-container {
-  display: contents;
-}
-
-.diff-container ins {
+.document-container ins {
   background-color: rgb(200 255 200 / 50%);
   text-decoration: none;
 }
 
-.diff-container del {
+.document-container del {
   background-color: rgb(255 200 200 / 50%)
 }
 

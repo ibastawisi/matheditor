@@ -57,13 +57,13 @@ function AppShell({ children }: { children: React.ReactNode }) {
         }}
       >
         <Container
-          className='editor-container'
+          className='app-container'
           sx={{
             display: 'flex',
             flexDirection: 'column',
             mx: 'auto',
-            my: 1,
-            flex: 1,
+            px: (theme) => `${theme.spacing(2)} !important`,
+            flex: '1 !important',
             position: 'relative',
           }}>
           {children}

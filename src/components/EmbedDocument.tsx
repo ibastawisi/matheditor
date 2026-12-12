@@ -4,18 +4,20 @@ import StaticPages from "@/editor/extensions/pages/static";
 const EmbedDocument: React.FC<{ html: string }> = ({ html }) => {
   return (
     <Container
-      className='editor-container'
+      className="editor-container"
       sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        mx: 'auto',
-        my: 1,
+        display: "flex",
+        flexDirection: "column",
+        mx: "auto",
+        my: 2,
+        px: `calc(2 * var(--mui-spacing))!important`,
         flex: 1,
-        position: 'relative'
-      }}>
+        position: "relative",
+      }}
+    >
       <StaticPages html={html} />
     </Container>
   );
-}
+};
 
 export default EmbedDocument;
