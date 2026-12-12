@@ -9,12 +9,14 @@ export interface Live { status: CollabStatus; collaborators: Collaborator[]; }
 export interface UiSlice {
   initialized: boolean;
   drawer: boolean;
+  /** Whether the drawer's latest open/close change should animate */
+  drawerAnimated: boolean;
   /** The drawer's selected tab, the first when null */
   drawerTab: string | null;
   page: number;
   diff: Diff;
   live: Live | null;
-  toggleDrawer: (open?: boolean) => void;
+  toggleDrawer: (open?: boolean, animate?: boolean) => void;
   setDrawerTab: (tab: string | null) => void;
   setPage: (page: number) => void;
   setDiff: (diff: Partial<Diff>) => void;
@@ -24,11 +26,12 @@ export interface UiSlice {
 export const createUiSlice: StateCreator<AppStore, [], [], UiSlice> = (set) => ({
   initialized: false,
   drawer: false,
+  drawerAnimated: false,
   drawerTab: null,
   page: 1,
   diff: { open: false },
   live: null,
-  toggleDrawer: (open) => set(state => ({ drawer: open ?? !state.drawer })),
+  toggleDrawer: (open, animate = true) => set(state => ({ drawer: open ?? !state.drawer, drawerAnimated: animate })),
   setDrawerTab: (drawerTab) => set({ drawerTab }),
   setPage: (page) => set({ page }),
   setDiff: (diff) => set(state => ({ diff: { ...state.diff, ...diff } })),
