@@ -45,6 +45,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   );
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
+  const doc = localDocument ?? cloudDocument;
   const isCloud = !!cloudDocument;
   const localDocumentRevisions = localDocument?.revisions ?? [];
   const cloudDocumentRevisions = cloudDocument?.revisions ?? [];
@@ -100,7 +101,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     return localRevision;
   }
 
-  const tocTop = localDocument ? Math.floor(titleHeight ?? 0) : 0;
+  const tocTop = doc ? Math.floor(titleHeight ?? 0) : 0;
   const tocScrollMarginTop = tocTop + Math.ceil(tocHeaderHeight ?? 0);
   const stickyHeaderSx = {
     display: 'flex',
@@ -116,7 +117,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
 
   const details = (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: "start", justifyContent: "start", gap: 1 }}>
-      {localDocument && <>
+      {doc && <>
         <Typography
           ref={titleRef}
           component="h2"
@@ -132,10 +133,10 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
             backgroundImage: 'var(--Paper-overlay)',
           }}
         >
-          {localDocument.name}
+          {doc.name}
         </Typography>
-        <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>Created: {new Date(localDocument.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
-        <Typography variant="subtitle2" gutterBottom sx={{ color: "text.secondary" }}>Updated: {new Date(localDocument.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
+        <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>Created: {new Date(doc.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
+        <Typography variant="subtitle2" gutterBottom sx={{ color: "text.secondary" }}>Updated: {new Date(doc.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</Typography>
         {!cloudDocument && <Typography variant="subtitle2">Author <Chip
           avatar={<Avatar />}
           label={user?.name ?? "Local User"}
@@ -221,7 +222,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   );
 
   const tabs: AppDrawerTab[] = [
-    { value: "details", label: "Details", icon: <Info />, content: details, sx: localDocument ? { pt: 0 } : undefined },
+    { value: "details", label: "Details", icon: <Info />, content: details, sx: doc ? { pt: 0 } : undefined },
     {
       value: "search", label: "Search", icon: <Search />,
       content: editor && <EditorSearchPanel editor={editor} onNavigate={closeIfTemporary} />,
