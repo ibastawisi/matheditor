@@ -228,6 +228,8 @@ body.fullscreen {
     display: none !important;
   }
 
+
+  .app-container,
   .editor-container:has(.Pages__host) {
     margin: 0 !important;
     padding: 0 !important;

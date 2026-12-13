@@ -13,7 +13,7 @@ export const Editor: React.FC<React.PropsWithChildren<{
     <Box className="editor-container" sx={{ position: "relative" }}>
       <ToolbarComponent />
       {/* the editor root's parent hosts the pages of a paged document */}
-      <div className="Pages__host">
+      <div className="document-pages">
         <ContentEditable className="document-container editor-input" ariaLabel="editor input" />
       </div>
       {onChange && (
