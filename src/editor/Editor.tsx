@@ -1,14 +1,35 @@
 "use client"
+import { useEffect, useRef } from "react";
 import type { EditorState, LexicalEditor } from "lexical";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
-import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { Box } from "@mui/material";
+import { SKIP_SAVE_TAG } from "./commands";
 import { ToolbarComponent } from "./extensions/toolbar/component";
+
+function OnChangeListener({
+  onChange,
+}: {
+  onChange: (editorState: EditorState, editor: LexicalEditor, tags: Set<string>) => void;
+}) {
+  const [editor] = useLexicalComposerContext();
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    return editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
+      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
+      if (tags.has(SKIP_SAVE_TAG)) return;
+      onChangeRef.current(editorState, editor, tags);
+    });
+  }, [editor]);
+
+  return null;
+}
 
 export const Editor: React.FC<React.PropsWithChildren<{
   onChange?: (editorState: EditorState, editor: LexicalEditor, tags: Set<string>) => void;
-  ignoreHistoryMerge?: boolean;
-}>> = ({ onChange, ignoreHistoryMerge = true, children }) => {
+}>> = ({ onChange, children }) => {
   return (
     <Box className="editor-container" sx={{ position: "relative" }}>
       <ToolbarComponent />
@@ -16,13 +37,7 @@ export const Editor: React.FC<React.PropsWithChildren<{
       <div className="document-pages">
         <ContentEditable className="document-container editor-input" ariaLabel="editor input" />
       </div>
-      {onChange && (
-        <OnChangePlugin
-          ignoreHistoryMergeTagChange={ignoreHistoryMerge}
-          ignoreSelectionChange
-          onChange={onChange}
-        />
-      )}
+      {onChange && <OnChangeListener onChange={onChange} />}
       {/* plugins that draw over the document, positioned against the container */}
       {children}
     </Box>

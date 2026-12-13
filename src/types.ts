@@ -30,6 +30,7 @@ export interface EditorDocument {
   id: string;
   name: string;
   head: string;
+  checksum?: string | null;
   data: SerializedEditorState;
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -72,6 +73,7 @@ export type DocumentUpdateInput = Partial<EditorDocument> & {
 export interface EditorDocumentRevision {
   id: string;
   documentId: string;
+  checksum?: string | null;
   data: SerializedEditorState;
   createdAt: string | Date;
 }

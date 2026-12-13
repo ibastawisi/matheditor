@@ -29,6 +29,7 @@ model Document {
 model Revision {
   id         String   @id @default(uuid()) @db.Uuid
   size       Int      @default(0)
+  checksum   String   @default("")
   createdAt  DateTime @default(now())
   documentId String   @db.Uuid
   document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)

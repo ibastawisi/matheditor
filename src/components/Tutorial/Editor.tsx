@@ -86,7 +86,7 @@ const TutorialEditor: React.FC = () => {
   }, []);
 
   return (
-    <Editor document={document} onChange={onChange} editorRef={registerListeners} ignoreHistoryMerge={false} services={localServices} />
+    <Editor document={document} onChange={onChange} editorRef={registerListeners} services={localServices} />
   );
 }
 

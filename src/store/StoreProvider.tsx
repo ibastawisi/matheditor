@@ -10,10 +10,14 @@ const StoreProvider: FC<PropsWithChildren> = ({ children }) => {
   return <AppStoreContext.Provider value={store}>{children}</AppStoreContext.Provider>;
 };
 
-export const useAppStore = <T,>(selector: (state: AppStore) => T): T => {
+export const useAppStoreApi = (): AppStoreApi => {
   const store = useContext(AppStoreContext);
-  if (!store) throw new Error("useAppStore must be used within StoreProvider");
-  return useStore(store, selector);
+  if (!store) throw new Error("useAppStoreApi must be used within StoreProvider");
+  return store;
+};
+
+export const useAppStore = <T,>(selector: (state: AppStore) => T): T => {
+  return useStore(useAppStoreApi(), selector);
 };
 
 export default StoreProvider;

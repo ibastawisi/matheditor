@@ -6,6 +6,7 @@ import { Button, IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/m
 import { SxProps, Theme } from '@mui/material/styles';
 import { enqueueSnackbar } from 'notistack';
 import { signIn } from 'next-auth/react';
+import { findMatchingRevision, isDocumentUpToDate } from '@/shared/checksum';
 
 const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'button' | 'iconbutton', closeMenu?: () => void, sx?: SxProps<Theme> | undefined }> = ({ userDocument, variant = 'iconbutton', closeMenu, sx }) => {
   const getLocalDocument = useAppStore(state => state.getLocalDocument);
@@ -19,13 +20,12 @@ const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem
   const isLocal = !!localDocument;
   const isCloud = !!cloudDocument;
   const isUploaded = isLocal && isCloud;
-  const isUpToDate = isUploaded && localDocument.head === cloudDocument.head;
+  const isUpToDate = isDocumentUpToDate(localDocument, cloudDocument);
   const id = userDocument.id;
   const localDocumentRevisions = localDocument?.revisions ?? [];
   const cloudDocumentRevisions = cloudDocument?.revisions ?? [];
-  const isHeadLocalRevision = localDocumentRevisions.some(r => r.id === localDocument?.head);
-  const isHeadCloudRevision = cloudDocumentRevisions.some(r => r.id === localDocument?.head);
-  const isHeadOutOfSync = isUploaded && localDocument.head !== cloudDocument.head;
+  const isHeadLocalRevision = !!findMatchingRevision(localDocumentRevisions, localDocument?.head, localDocument?.checksum);
+  const matchingCloudRevision = findMatchingRevision(cloudDocumentRevisions, localDocument?.head, localDocument?.checksum);
 
   const handleCreate = async () => {
     if (closeMenu) closeMenu();
@@ -36,7 +36,7 @@ const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem
     const { data: editorDocument } = await getLocalDocument(id);
     if (!editorDocument) return enqueueSnackbar("Document Not Found");
     if (!isHeadLocalRevision) {
-      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, createdAt: editorDocument.updatedAt, data: editorDocument.data };
+      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data };
       await createLocalRevision(editorDocumentRevision);
     }
     return createCloudDocument(editorDocument);
@@ -49,11 +49,13 @@ const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem
       action: <Button color="secondary" size="small" onClick={login}>Login</Button>,
     });
     if (isUpToDate) return enqueueSnackbar("Document is already Up to Date");
-    if (isHeadCloudRevision && isHeadOutOfSync) return updateCloudDocument({ id, partial: { head: localDocument.head, updatedAt: localDocument.updatedAt } });
+    if (matchingCloudRevision) {
+      return updateCloudDocument({ id, partial: { head: matchingCloudRevision.id, updatedAt: matchingCloudRevision.createdAt } });
+    }
     const { data: editorDocument } = await getLocalDocument(id);
     if (!editorDocument) return enqueueSnackbar("Document Not Found");
     if (!isHeadLocalRevision) {
-      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, createdAt: editorDocument.updatedAt, data: editorDocument.data };
+      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data };
       await createLocalRevision(editorDocumentRevision);
     }
     return updateCloudDocument({ id, partial: editorDocument });

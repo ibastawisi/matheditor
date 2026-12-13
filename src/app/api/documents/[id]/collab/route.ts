@@ -3,6 +3,7 @@ import { getCollabConfig, signCollabToken } from "@/lib/collab";
 import { createCollabState, hasCollabState } from "@/repositories/collab";
 import { findEditorDocument, findUserDocument } from "@/repositories/document";
 import { offloadDataUrls } from "@/repositories/storage";
+import { computeChecksum } from "@/shared/checksum";
 import { createDocNodeState } from "@/editor/utils/createDocNodeState";
 import { PostCollabSessionInput, PostCollabSessionResponse } from "@/types";
 import { getServerSession } from "next-auth";
@@ -65,8 +66,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     let seededFromCopy = false;
     if (!await hasCollabState(params.id)) {
       const copy: PostCollabSessionInput = await request.json().catch(() => ({}));
-      const isNewerCopy = !!copy.data?.root && !!copy.updatedAt && new Date(copy.updatedAt) > new Date(userDocument.updatedAt);
-      const copyState = isNewerCopy ? tryCreateDocNodeState(await offloadDataUrls(copy.data!)) : null;
+      const cloudHeadChecksum = userDocument.revisions.find((r) => r.id === userDocument.head)?.checksum ?? null;
+      const hasNewerTimestamp = !!copy.data?.root && !!copy.updatedAt && new Date(copy.updatedAt) > new Date(userDocument.updatedAt);
+      const isDifferentContent = hasNewerTimestamp && (!cloudHeadChecksum || (await computeChecksum(copy.data)) !== cloudHeadChecksum);
+      const copyState = isDifferentContent ? tryCreateDocNodeState(await offloadDataUrls(copy.data!)) : null;
       if (copyState) {
         seededFromCopy = await createCollabState(params.id, copyState);
       } else {

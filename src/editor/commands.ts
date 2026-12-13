@@ -3,4 +3,6 @@ import { LexicalCommand, createCommand } from 'lexical';
 
 export const ANNOUNCE_COMMAND: LexicalCommand<Readonly<Announcement>> = createCommand();
 export const ALERT_COMMAND: LexicalCommand<Readonly<Alert>> = createCommand();
-export const UPDATE_DOCUMENT_COMMAND: LexicalCommand<void> = createCommand();
+
+/** Update tag for non-content changes (e.g. signed URLs, revision switches) that should not trigger document saves */
+export const SKIP_SAVE_TAG = "skip-save";

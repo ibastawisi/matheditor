@@ -4,7 +4,7 @@ import { COMMAND_PRIORITY_LOW } from 'lexical';
 import { mergeRegister } from '@lexical/utils';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import type { EditorDocument } from '@/types';
-import { ANNOUNCE_COMMAND, UPDATE_DOCUMENT_COMMAND, ALERT_COMMAND } from '@/editor/commands';
+import { ANNOUNCE_COMMAND, ALERT_COMMAND } from '@/editor/commands';
 import type { EditorState, LexicalEditor } from 'lexical';
 import { EditorComposer } from '@/editor/EditorComposer';
 import type { Services } from '@/editor/extensions/services/types';
@@ -22,8 +22,7 @@ type OnChange = (editorState: EditorState, editor: LexicalEditor, tags: Set<stri
 
 const EditorListeners: React.FC<{
   editorRef?: RefObject<LexicalEditor | null> | EditorRefCallback,
-  onChange?: OnChange;
-}> = ({ editorRef, onChange }) => {
+}> = ({ editorRef }) => {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -54,17 +53,8 @@ const EditorListeners: React.FC<{
         },
         COMMAND_PRIORITY_LOW
       ),
-      editor.registerCommand(
-        UPDATE_DOCUMENT_COMMAND,
-        () => {
-          const editorState = editor.getEditorState();
-          onChange?.(editorState, editor, new Set());
-          return false;
-        },
-        COMMAND_PRIORITY_LOW
-      ),
     );
-  }, [editor, onChange]);
+  }, [editor]);
 
   return null;
 }
@@ -73,15 +63,14 @@ const Container: React.FC<{
   document: EditorDocument,
   editorRef?: RefObject<LexicalEditor | null> | EditorRefCallback,
   onChange?: OnChange;
-  ignoreHistoryMerge?: boolean;
   services?: Services;
   /** Edits the document in its live session, which the content comes from, instead of `document.data` */
   live?: LiveCollaborationProps;
-}> = ({ document, editorRef, onChange, ignoreHistoryMerge, services, live }) => {
+}> = ({ document, editorRef, onChange, services, live }) => {
   return (
     <EditorComposer initialState={JSON.stringify(document.data)} collab={!!live} services={services}>
-      <EditorListeners editorRef={editorRef} onChange={onChange} />
-      <Editor onChange={onChange} ignoreHistoryMerge={ignoreHistoryMerge}>
+      <EditorListeners editorRef={editorRef} />
+      <Editor onChange={onChange}>
         {live && <LiveCollaborationPlugin {...live} />}
       </Editor>
     </EditorComposer>

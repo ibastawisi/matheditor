@@ -5,6 +5,7 @@ import { Restore } from "@mui/icons-material";
 import { Button, IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { SxProps, Theme } from '@mui/material/styles';
 import { enqueueSnackbar } from 'notistack';
+import { findMatchingRevision } from '@/shared/checksum';
 
 const RestoreDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'button' | 'iconbutton', closeMenu?: () => void, sx?: SxProps<Theme> | undefined }> = ({ userDocument, variant = 'iconbutton', closeMenu, sx }) => {
   const getLocalDocument = useAppStore(state => state.getLocalDocument);
@@ -16,7 +17,7 @@ const RestoreDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuite
   const cloudDocument = userDocument.cloud!;
   const id = userDocument.id;
   const localDocumentRevisions = localDocument.revisions ?? [];
-  const isLocalHeadLocalRevision = localDocumentRevisions.some(r => r.id === localDocument.head);
+  const isLocalHeadLocalRevision = !!findMatchingRevision(localDocumentRevisions, localDocument.head, localDocument.checksum);
   const isCloudHeadLocalRevision = localDocumentRevisions.some(r => r.id === cloudDocument.head);
 
   const handleRestore = async () => {
@@ -24,19 +25,19 @@ const RestoreDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuite
     if (!isLocalHeadLocalRevision) {
       const { data: localEditorDocument } = await getLocalDocument(id);
       if (!localEditorDocument) return enqueueSnackbar("Document Not Found");
-      const editorDocumentRevision = { id: localEditorDocument.head, documentId: localEditorDocument.id, createdAt: localEditorDocument.updatedAt, data: localEditorDocument.data };
+      const editorDocumentRevision = { id: localEditorDocument.head, documentId: localEditorDocument.id, checksum: localEditorDocument.checksum, createdAt: localEditorDocument.updatedAt, data: localEditorDocument.data };
       await createLocalRevision(editorDocumentRevision);
     }
     if (isCloudHeadLocalRevision) {
       const cloudDocument = userDocument.cloud!;
       const { data: localRevision } = await getLocalRevision(cloudDocument.head);
       if (!localRevision) return enqueueSnackbar("Local Revision Not Found");
-      return updateLocalDocument({ id, partial: { head: cloudDocument.head, updatedAt: cloudDocument.updatedAt, data: localRevision.data } });
+      return updateLocalDocument({ id, partial: { head: cloudDocument.head, checksum: localRevision.checksum, updatedAt: cloudDocument.updatedAt, data: localRevision.data } });
     }
     const { data: cloudResponse } = await getCloudDocument(id);
     if (!cloudResponse) return enqueueSnackbar("Cloud Document Not Found");
     const { cloudDocument, ...editorDocument } = cloudResponse;
-    await createLocalRevision({ id: editorDocument.head, documentId: editorDocument.id, createdAt: editorDocument.updatedAt, data: editorDocument.data });
+    await createLocalRevision({ id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data });
     return updateLocalDocument({ id, partial: editorDocument });
   };
 
