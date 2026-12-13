@@ -10,6 +10,7 @@ import { User, UserDocument } from '@/types';
 import ShareDocument from './Share';
 import EditDocument from './Edit';
 import RestoreDocument from './Restore';
+import { isDocumentUpToDate } from '@/shared/checksum';
 
 function DocumentActionMenu({ userDocument, user }: { userDocument: UserDocument, user?: User }) {
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
@@ -26,7 +27,7 @@ function DocumentActionMenu({ userDocument, user }: { userDocument: UserDocument
   const isLocal = !!localDocument;
   const isCloud = !!cloudDocument;
   const isUploaded = isLocal && isCloud;
-  const isUpToDate = isUploaded && localDocument.head === cloudDocument.head;
+  const isUpToDate = isDocumentUpToDate(localDocument, cloudDocument);
   const isAuthor = isCloud ? cloudDocument.author.id === user?.id : true
   const isCoauthor = isCloud ? cloudDocument.coauthors.some(u => u.id === user?.id) : false;
   const isCollab = isCloud ? cloudDocument.collab : false;

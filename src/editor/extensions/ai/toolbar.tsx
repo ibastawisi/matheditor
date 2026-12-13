@@ -7,9 +7,8 @@ import { Menu, Button, MenuItem, ListItemText, Typography, TextField, CircularPr
 import { AutoAwesome, UnfoldMore, UnfoldLess, PlayArrow, ImageSearch, Autorenew, ArrowDropDown, ArrowDropUp, Send, Settings } from "@mui/icons-material";
 import { SxProps, Theme } from '@mui/material/styles';
 import { useCompletion } from "@ai-sdk/react";
-import { ANNOUNCE_COMMAND, UPDATE_DOCUMENT_COMMAND } from "@/editor/commands";
+import { ANNOUNCE_COMMAND } from "@/editor/commands";
 import { Announcement } from "@/types";
-import { throttle } from "@/editor/utils/throttle";
 import { $generateNodesFromMarkdownString } from "@lexical/markdown";
 import { TRANSFORMERS } from "@/editor/extensions/markdown/transformers";
 import { setOpenDialog } from "@/editor/extensions/store";
@@ -155,12 +154,8 @@ export default function AITools({ sx }: { sx?: SxProps<Theme> }) {
       selection.insertNodes(nodes);
       const lastChild = nodes[nodes.length - 1];
       lastChild.selectStart();
-    }, { onUpdate: updateDocument });
+    });
   }, [completion, isLoading]);
-
-  const updateDocument = useCallback(throttle(() => {
-    editor.dispatchCommand(UPDATE_DOCUMENT_COMMAND, undefined);
-  }, 1000), [editor]);
 
   useEffect(() => {
     return mergeRegister(

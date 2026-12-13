@@ -16,6 +16,7 @@ import AppDrawer, { type AppDrawerTab } from '../AppDrawer';
 import { useIsPersistentDrawer } from '../Layout/drawer';
 import useSearchShortcut from '@/hooks/useSearchShortcut';
 import { useMeasure } from '@/hooks/useMeasure';
+import { hasUnsavedChanges } from '@/shared/checksum';
 
 const PageSetupSidebar = dynamic(() => import('@/editor/extensions/pages/sidebar'), { ssr: false });
 const EditorTableOfContentsPanel = dynamic(
@@ -49,8 +50,6 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const isCloud = !!cloudDocument;
   const localDocumentRevisions = localDocument?.revisions ?? [];
   const cloudDocumentRevisions = cloudDocument?.revisions ?? [];
-  const isHeadLocalRevision = localDocumentRevisions.some(r => r.id === localDocument?.head);
-  const isHeadCloudRevision = cloudDocumentRevisions.some(r => r.id === localDocument?.head);
   const isAuthor = isCloud ? cloudDocument.author.id === user?.id : true
   const isCollab = isCloud && cloudDocument.collab;
   const collaborators = isCollab ? cloudDocument.revisions.reduce((acc, rev) => {
@@ -64,9 +63,9 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   localDocumentRevisions.forEach(revision => { if (!cloudDocumentRevisions.some(r => r.id === revision.id)) revisions.push(revision); });
   const documentRevisions = [...revisions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const unsavedChanges = !isHeadLocalRevision && !isHeadCloudRevision;
+  const unsavedChanges = hasUnsavedChanges(localDocument, cloudDocument);
   if (unsavedChanges && localDocument) {
-    const unsavedRevision = { id: localDocument.head, documentId: localDocument.id, createdAt: localDocument.updatedAt } as LocalDocumentRevision;
+    const unsavedRevision = { id: localDocument.head, documentId: localDocument.id, checksum: localDocument.checksum, createdAt: localDocument.updatedAt } as LocalDocumentRevision;
     documentRevisions.unshift(unsavedRevision);
   }
 
@@ -94,6 +93,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
     const payload = {
       id: localDocument.head,
       documentId: localDocument.id,
+      checksum: localDocument.checksum,
       createdAt: localDocument.updatedAt,
       data,
     }

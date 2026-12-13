@@ -2,7 +2,7 @@ import { Prisma, prisma } from "@/lib/prisma";
 import { CloudDocument, EditorDocument } from "@/types";
 import { validate } from "uuid";
 import { deleteCollabState } from "./collab";
-import { deleteRevisionData, getCachedRevision, getRevisionDataUrl } from "./revision";
+import { deleteRevisionData, findStoredRevision, getCachedRevision } from "./revision";
 
 const findPublishedDocuments = async (limit?: number) => {
   const documents = await prisma.document.findMany({
@@ -22,6 +22,7 @@ const findPublishedDocuments = async (limit?: number) => {
         select: {
           id: true,
           documentId: true,
+          checksum: true,
           createdAt: true,
           author: {
             select: {
@@ -99,6 +100,7 @@ const findDocumentsByAuthorId = async (authorId: string) => {
         select: {
           id: true,
           documentId: true,
+          checksum: true,
           createdAt: true,
           author: {
             select: {
@@ -204,6 +206,7 @@ const findPublishedDocumentsByAuthorId = async (authorId: string) => {
         select: {
           id: true,
           documentId: true,
+          checksum: true,
           createdAt: true,
           author: {
             select: {
@@ -285,6 +288,7 @@ const findDocumentsByCoauthorId = async (authorId: string) => {
                 select: {
                   id: true,
                   documentId: true,
+                  checksum: true,
                   createdAt: true,
                   author: {
                     select: {
@@ -366,6 +370,7 @@ const findDocumentsByCollaboratorId = async (authorId: string) => {
             select: {
               id: true,
               documentId: true,
+              checksum: true,
               createdAt: true,
               author: {
                 select: {
@@ -445,6 +450,7 @@ const findEditorDocument = async (handle: string) => {
 
   const editorDocument: EditorDocument = {
     ...document,
+    checksum: revision.checksum,
     data: revision.data as unknown as EditorDocument['data'],
   };
 
@@ -469,10 +475,10 @@ const findStoredDocument = async (handle: string) => {
   });
 
   if (!document) return null;
-  const url = await getRevisionDataUrl(document.head);
-  if (!url) return null;
+  const revision = await findStoredRevision(document.head);
+  if (!revision) return null;
 
-  return { ...document, url };
+  return { ...document, checksum: revision.checksum, url: revision.url };
 }
 
 
@@ -494,6 +500,7 @@ const findUserDocument = async (handle: string, revisions?: "all" | string | nul
         select: {
           id: true,
           documentId: true,
+          checksum: true,
           createdAt: true,
           author: {
             select: {

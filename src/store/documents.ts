@@ -29,6 +29,7 @@ import type {
 } from '@/types';
 import type { AppStore } from './store';
 import { failure, announceFailure, type Result } from './result';
+import { computeChecksum } from '@/shared/checksum';
 
 type RevisionKey = { id: string, documentId: string };
 
@@ -86,8 +87,23 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
   documents: [],
   loadLocalDocuments: async () => {
     try {
-      const documents = await documentDB.getAll();
-      const revisions = await revisionDB.getAll();
+      const [rawDocuments, rawRevisions] = await Promise.all([documentDB.getAll(), revisionDB.getAll()]);
+      const documents = await Promise.all(
+        rawDocuments.map(async (document) => {
+          if (document.checksum || !document.data) return document;
+          const checksum = await computeChecksum(document.data);
+          void documentDB.patch(document.id, { checksum }).catch(() => {});
+          return { ...document, checksum };
+        })
+      );
+      const revisions = await Promise.all(
+        rawRevisions.map(async (revision) => {
+          if (revision.checksum || !revision.data) return revision;
+          const checksum = await computeChecksum(revision.data);
+          void revisionDB.patch(revision.id, { checksum }).catch(() => {});
+          return { ...revision, checksum };
+        })
+      );
       const localDocuments: LocalDocument[] = documents.map(({ data, ...document }) => {
         const localRevisions = revisions.filter(revision => revision.documentId === document.id).map(({ data, ...rest }) => rest);
         return { ...document, revisions: localRevisions };
@@ -148,6 +164,11 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
     try {
       const document = validate(id) ? await documentDB.getByID(id) : await documentDB.getOneByKey("handle", id);
       if (!document) return { error: { title: "Something went wrong", subtitle: "document not found" } };
+      if (!document.checksum && document.data) {
+        const checksum = await computeChecksum(document.data);
+        void documentDB.patch(document.id, { checksum }).catch(() => {});
+        return { data: { ...document, checksum } };
+      }
       return { data: document };
     } catch (error) {
       return failure(error);
@@ -155,12 +176,21 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
   },
   createLocalDocument: async (input) => {
     try {
-      const { coauthors, published, collab, private: isPrivate, revisions, ...document } = input;
+      const { coauthors, published, collab, private: isPrivate, revisions, ...restInput } = input;
+      const checksum = restInput.checksum ?? (restInput.data ? await computeChecksum(restInput.data) : undefined);
+      const document = { ...restInput, checksum };
       const id = await documentDB.add(document);
       if (!id) return { error: { title: "Something went wrong", subtitle: "failed to create document" } };
-      if (revisions) await revisionDB.addMany(revisions);
+      const normalizedRevisions = revisions
+        ? await Promise.all(
+            revisions.map(async (rev) =>
+              rev.checksum || !rev.data ? rev : { ...rev, checksum: await computeChecksum(rev.data) }
+            )
+          )
+        : undefined;
+      if (normalizedRevisions) await revisionDB.addMany(normalizedRevisions);
       const { data, ...rest } = document;
-      const local: LocalDocument = { ...rest, revisions: (revisions ?? []).map(({ data, ...rest }) => rest) };
+      const local: LocalDocument = { ...rest, revisions: (normalizedRevisions ?? []).map(({ data, ...rest }) => rest) };
       set(state => ({ documents: upsertDocument(state.documents, { id: local.id, local }) }));
       return { data: local };
     } catch (error) {
@@ -169,14 +199,21 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
   },
   updateLocalDocument: async ({ id, partial }) => {
     try {
-      const { coauthors, published, collab, private: isPrivate, revisions, ...document } = partial;
+      const { coauthors, published, collab, private: isPrivate, revisions, ...restPartial } = partial;
+      const checksum = restPartial.checksum ?? (restPartial.data ? await computeChecksum(restPartial.data) : undefined);
+      const document = checksum !== undefined ? { ...restPartial, checksum } : restPartial;
       const result = await documentDB.patch(id, document);
       if (!result) return { error: { title: "Something went wrong", subtitle: "failed to update document" } };
       const { data, ...rest } = document;
       const patch: Partial<LocalDocument> = { ...rest };
       if (revisions) {
-        await revisionDB.addMany(revisions);
-        patch.revisions = revisions.map(({ data, ...rest }) => rest);
+        const normalizedRevisions = await Promise.all(
+          revisions.map(async (rev) =>
+            rev.checksum || !rev.data ? rev : { ...rev, checksum: await computeChecksum(rev.data) }
+          )
+        );
+        await revisionDB.addMany(normalizedRevisions);
+        patch.revisions = normalizedRevisions.map(({ data, ...rest }) => rest);
       }
       set(state => ({ documents: updateDocument(state.documents, id, doc => doc.local ? { ...doc, local: { ...doc.local, ...patch } } : doc) }));
       return { data: patch };
@@ -201,7 +238,7 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
       if (!revisionId || revisionId === document.head) return { data: document };
       const revision = await revisionDB.getByID(revisionId);
       if (!revision) return { error: { title: "Something went wrong", subtitle: "revision not found" } };
-      return { data: { ...document, head: revision.id, updatedAt: revision.createdAt, data: revision.data } };
+      return { data: { ...document, head: revision.id, checksum: revision.checksum, updatedAt: revision.createdAt, data: revision.data } };
     } catch (error) {
       return failure(error);
     }
@@ -217,8 +254,9 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
       const revisionResponse = await fetch(url);
       if (!revisionResponse.ok) return { error: { title: "Something went wrong", subtitle: "revision not found" } };
       const revisionData = await revisionResponse.json() as EditorDocument["data"];
+      const checksum = document.checksum ?? await computeChecksum(revisionData);
       set(state => ({ documents: upsertDocument(state.documents, { id: cloud.id, cloud }) }));
-      return { data: { ...document, data: revisionData, cloudDocument: cloud } };
+      return { data: { ...document, checksum, data: revisionData, cloudDocument: cloud } };
     } catch (error) {
       return failure(error);
     } finally {
@@ -335,15 +373,18 @@ export const createDocumentsSlice: StateCreator<AppStore, [], [], DocumentsSlice
       const revisionResponse = await fetch(url);
       if (!revisionResponse.ok) return announceFailure({ error: { title: "Something went wrong", subtitle: "revision not found" } });
       const revisionData = await revisionResponse.json() as EditorDocumentRevision["data"];
-      return { data: { ...revision, data: revisionData } };
+      const checksum = revision.checksum ?? await computeChecksum(revisionData);
+      return { data: { ...revision, checksum, data: revisionData } };
     } catch (error) {
       return announceFailure(failure(error));
     } finally {
       NProgress.done();
     }
   },
-  createLocalRevision: async (revision) => {
+  createLocalRevision: async (input) => {
     try {
+      const checksum = input.checksum ?? (input.data ? await computeChecksum(input.data) : undefined);
+      const revision = { ...input, checksum };
       const id = await revisionDB.add(revision);
       if (!id) return { error: { title: "Something went wrong", subtitle: "failed to create revision" } };
       const { data, ...localRevision } = revision;

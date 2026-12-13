@@ -10,6 +10,7 @@ import DocumentActionMenu from './DocumentActionMenu';
 import DocumentThumbnail from './DocumentThumbnail';
 import ThumbnailSkeleton from './ThumbnailSkeleton';
 import { useHydration } from '@/hooks/useHydration';
+import { hasUnsavedChanges, isDocumentUpToDate } from '@/shared/checksum';
 
 const DocumentCard: React.FC<{ userDocument?: UserDocument, user?: User, sx?: SxProps<Theme> | undefined }> = memo(({ userDocument, user, sx }) => {
   const localDocument = userDocument?.local;
@@ -19,7 +20,7 @@ const DocumentCard: React.FC<{ userDocument?: UserDocument, user?: User, sx?: Sx
   const isLocalOnly = isLocal && !isCloud;
   const isCloudOnly = !isLocal && isCloud;
   const isUploaded = isLocal && isCloud;
-  const isUpToDate = isUploaded && localDocument.head === cloudDocument.head;
+  const isUpToDate = isDocumentUpToDate(localDocument, cloudDocument);
   const isPublished = isCloud && cloudDocument.published;
   const isCollab = isCloud && cloudDocument.collab;
   const isPrivate = isCloud && cloudDocument.private;
@@ -34,12 +35,12 @@ const DocumentCard: React.FC<{ userDocument?: UserDocument, user?: User, sx?: Sx
 
   const localDocumentRevisions = localDocument?.revisions ?? [];
   const cloudDocumentRevisions = cloudDocument?.revisions ?? [];
-  const isHeadLocalRevision = localDocumentRevisions.some(r => r.id === localDocument?.head);
-  const isHeadCloudRevision = cloudDocumentRevisions.some(r => r.id === localDocument?.head);
-  const localOnlyRevisions = isUploaded ? localDocumentRevisions.filter(r => !cloudDocumentRevisions.some(cr => cr.id === r.id)) : [];
-  const unsavedChanges = isUploaded && !isHeadLocalRevision && !isHeadCloudRevision;
+  const localOnlyRevisions = isUploaded
+    ? localDocumentRevisions.filter(r => !cloudDocumentRevisions.some(cr => cr.id === r.id || (!!r.checksum && cr.checksum === r.checksum)))
+    : [];
+  const unsavedChanges = isUploaded && hasUnsavedChanges(localDocument, cloudDocument);
   if (unsavedChanges) {
-    const unsavedRevision = { id: localDocument?.head, documentId: localDocument?.id, createdAt: localDocument?.updatedAt } as LocalDocumentRevision;
+    const unsavedRevision = { id: localDocument?.head, documentId: localDocument?.id, checksum: localDocument?.checksum, createdAt: localDocument?.updatedAt } as LocalDocumentRevision;
     localOnlyRevisions.unshift(unsavedRevision);
   }
   const cloudHeadIndex = cloudDocumentRevisions.findIndex(r => r.id === cloudDocument?.head);

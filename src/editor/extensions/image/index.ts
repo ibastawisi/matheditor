@@ -41,7 +41,7 @@ import { prefetchInlineSvg } from "./utils";
 import { getSelectedNode } from "@/editor/utils/getSelectedNode";
 import { getDOMRangeFromDragEvent } from "@/editor/utils/getSelectionRange";
 import { getServicesFromEditor, ServicesExtension } from "@/editor/extensions/services";
-import { ANNOUNCE_COMMAND } from "@/editor/commands";
+import { ANNOUNCE_COMMAND, SKIP_SAVE_TAG } from "@/editor/commands";
 
 function getNodeInSelection(): ImageNode | null {
   const selection = $getSelection();
@@ -282,7 +282,7 @@ export function registerStorageService(editor: LexicalEditor, Klass: Klass<Image
               const n = $getNodeByKey(key);
               if ($isImageNode(n)) n.setSignedUrl(data.signedUrl);
             },
-            { tag: HISTORY_MERGE_TAG }
+            { tag: [HISTORY_MERGE_TAG, SKIP_SAVE_TAG] }
           );
         }
       } else if (src.startsWith("data:image/")) {

@@ -54,6 +54,7 @@ export async function POST(request: Request) {
     response.data = {
       id: revision.id,
       documentId: revision.documentId,
+      checksum: revision.checksum,
       createdAt: revision.createdAt,
       author: {
         id: user.id,

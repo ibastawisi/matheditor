@@ -7,6 +7,8 @@ import { Card, CardActionArea, CardHeader, Avatar, CardActions, Chip, IconButton
 import { Cloud, CloudSync, CloudUpload, Delete, DeleteForever, History, MobileFriendly, Update } from '@mui/icons-material';
 import { useAppStore } from '@/store';
 import { CLEAR_HISTORY_COMMAND, type LexicalEditor } from 'lexical';
+import { SKIP_SAVE_TAG } from '@/editor/commands';
+import { findMatchingRevision, hasUnsavedChanges } from '@/shared/checksum';
 import useOnlineStatus from '@/hooks/useOnlineStatus';
 import NProgress from 'nprogress';
 import { enqueueSnackbar } from 'notistack';
@@ -22,6 +24,7 @@ const RevisionCard: React.FC<{
   const getLocalRevision = useAppStore(state => state.getLocalRevision);
   const getCloudRevision = useAppStore(state => state.getCloudRevision);
   const createLocalRevision = useAppStore(state => state.createLocalRevision);
+  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
   const createCloudDocument = useAppStore(state => state.createCloudDocument);
   const createCloudRevision = useAppStore(state => state.createCloudRevision);
   const updateCloudDocument = useAppStore(state => state.updateCloudDocument);
@@ -41,13 +44,15 @@ const RevisionCard: React.FC<{
   const isLocalRevision = !!localRevision;
   const cloudRevision = cloudDocumentRevisions.find(r => r.id === revision.id);
   const isCloudRevision = !!cloudRevision;
-  const isLocalHead = isLocalDocument && localDocument.head === revision.id;
+  const allRevisions = [...cloudDocumentRevisions, ...localDocumentRevisions];
+  const localHeadMatch = isLocalDocument
+    ? findMatchingRevision(allRevisions, localDocument.head, localDocument.checksum)
+    : undefined;
+  const isLocalHead = isLocalDocument && (localDocument.head === revision.id || localHeadMatch?.id === revision.id);
   const isCloudHead = isCloudDocument && isCloudRevision && cloudDocument.head === revision.id;
   const isCloudOnlyRevision = isCloudRevision && !isLocalRevision;
-  const isLastCopy = isCloudOnlyRevision || isCloudOnlyRevision;
-  const isHeadLocalRevision = localDocumentRevisions.some(r => r.id === localDocument?.head);
-  const isHeadCloudRevision = cloudDocumentRevisions.some(r => r.id === localDocument?.head);
-  const unsavedChanges = !isHeadLocalRevision && !isHeadCloudRevision;
+  const isLastCopy = isCloudOnlyRevision;
+  const unsavedChanges = hasUnsavedChanges(localDocument, cloudDocument);
 
   const isDocumentAuthor = isCloudDocument ? user?.id === cloudDocument.author.id : true;
   const isRevisionAuthor = isCloudRevision ? user?.id === cloudRevision.author.id : true;
@@ -82,6 +87,7 @@ const RevisionCard: React.FC<{
     const payload = {
       id: localDocument.head,
       documentId: localDocument.id,
+      checksum: localDocument.checksum,
       createdAt: localDocument.updatedAt,
       data,
     }
@@ -127,12 +133,20 @@ const RevisionCard: React.FC<{
     const editor = editorRef.current;
     if (!editor) return NProgress.done();
     const state = editor.parseEditorState(editorDocumentRevision.data);
-    const payload = { id: editorDocumentRevision.documentId, partial: { head: editorDocumentRevision.id, updatedAt: editorDocumentRevision.createdAt } };
     editor.update(() => {
-      editor.setEditorState(state, { tag: JSON.stringify(payload) });
+      editor.setEditorState(state, { tag: SKIP_SAVE_TAG });
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-      NProgress.done();
     });
+    await updateLocalDocument({
+      id: editorDocumentRevision.documentId,
+      partial: {
+        head: editorDocumentRevision.id,
+        checksum: editorDocumentRevision.checksum,
+        updatedAt: editorDocumentRevision.createdAt,
+        data: editorDocumentRevision.data,
+      },
+    });
+    NProgress.done();
   }
 
   const updateCloudHead = async () => {
