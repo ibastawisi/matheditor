@@ -2,7 +2,8 @@ FROM node:24-slim
 RUN npm install -g pnpm@12.6.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prod --store-dir /pnpm/store
 COPY server.ts .
 ENV NODE_ENV=production
 EXPOSE 1234

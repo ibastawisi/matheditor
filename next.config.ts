@@ -41,6 +41,7 @@ const withPWAConfig = {
 };
 
 const nextConfig: NextConfig = {
+  ...(IS_VERCEL ? {} : { output: 'standalone' }),
   reactStrictMode: false,
   distDir: process.env.BUILD_DIR || '.next',
   env: COMMIT_SHA ? { NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: COMMIT_SHA } : {},
