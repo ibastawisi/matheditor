@@ -4,8 +4,8 @@ import SplashScreen from '../SplashScreen';
 import AppDrawerSkeleton from '../AppDrawerSkeleton';
 
 const fallback = <>
-  <SplashScreen title="Loading Document" />
   <AppDrawerSkeleton tabs={5} />
+  <SplashScreen title="Loading Document" />
 </>;
 
 const DocumentEditor = dynamic(() => import('./Editor'), { ssr: false, loading: () => fallback });
