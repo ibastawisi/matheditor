@@ -3,14 +3,12 @@ import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
 import Grid from '@mui/material/Grid';
 import { Avatar, Badge, Box, Button, Chip, Portal, Typography, useScrollTrigger } from '@mui/material';
-import { Close, Compare, History, Info, Print, Search, Settings, Share, Toc } from '@mui/icons-material';
+import { Close, Compare, History, Info, Search, Settings, Share, Toc } from '@mui/icons-material';
 import type { LexicalEditor } from 'lexical';
 import { RefObject } from 'react';
 import dynamic from "next/dynamic";
 import RouterLink from "next/link";
 import { ShareDocumentForm } from '../DocumentActions/Share';
-import DownloadDocument from '../DocumentActions/Download';
-import ForkDocument from '../DocumentActions/Fork';
 import { EditDocumentForm } from '../DocumentActions/Edit';
 import AppDrawer, { type AppDrawerTab } from '../AppDrawer';
 import { useIsPersistentDrawer } from '../Layout/drawer';
@@ -181,11 +179,6 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
           </Box>
         </>}
       </>}
-      {userDocument && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2, alignSelf: 'stretch', '& > *': { flex: '1 1 auto' } }}>
-        <Button variant="outlined" onClick={() => { window.print(); }} startIcon={<Print />}>Print</Button>
-        <ForkDocument userDocument={userDocument} variant="button" />
-        <DownloadDocument userDocument={userDocument} variant="button" />
-      </Box>}
       {editor && <>
         <Box ref={tocHeaderRef} sx={{ ...stickyHeaderSx, top: tocTop, zIndex: 1 }}>
           <Toc sx={{ mr: 1 }} />

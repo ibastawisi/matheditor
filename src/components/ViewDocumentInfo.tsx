@@ -1,12 +1,10 @@
 "use client"
 import { CloudDocument, User } from '@/types';
 import Grid from '@mui/material/Grid';
-import { Avatar, Badge, Box, Button, Chip, Fab, Portal, Typography, useScrollTrigger } from '@mui/material';
-import { Edit, FileCopy, Print, History, Info, Search, Share, Toc } from '@mui/icons-material';
+import { Avatar, Badge, Box, Chip, Fab, Portal, Typography, useScrollTrigger } from '@mui/material';
+import { Edit, FileCopy, History, Info, Search, Share, Toc } from '@mui/icons-material';
 import RouterLink from "next/link";
 import { ShareDocumentForm } from './DocumentActions/Share';
-import DownloadDocument from './DocumentActions/Download';
-import ForkDocument from './DocumentActions/Fork';
 import AppDrawer, { type AppDrawerTab } from './AppDrawer';
 import { useIsPersistentDrawer } from './Layout/drawer';
 import ViewRevisionCard from './ViewRevisionCard';
@@ -109,12 +107,6 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
           ))}
         </Box>
       </>}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 2, alignSelf: 'stretch', '& > *': { flex: '1 1 auto' } }}>
-        <Button variant="outlined" onClick={() => { window.print(); }} startIcon={<Print />}>Print</Button>
-        {showFork && <ForkDocument userDocument={userDocument} variant="button" />}
-        {isEditable && <DownloadDocument userDocument={userDocument} variant="button" />}
-        {isEditable && <Button variant="outlined" component={RouterLink} prefetch={false} href={`/edit/${handle}`} startIcon={<Edit />}>Edit</Button>}
-      </Box>
       {container && <>
         <Box ref={tocHeaderRef} sx={{
           display: 'flex',
