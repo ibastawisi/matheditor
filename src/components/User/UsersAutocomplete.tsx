@@ -4,8 +4,8 @@ import TextField from '@mui/material/TextField';
 import Autocomplete from '@mui/material/Autocomplete';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
-import { CloudDocument, User } from '@/types';
-import { useAppStore } from '@/store';
+import { User } from '@/types';
+import { useDocuments, useSession } from '@/queries';
 import { Avatar, Chip, ListItem, ListItemAvatar, ListItemText } from '@mui/material';
 import { SxProps, Theme } from '@mui/material/styles';
 import { enqueueSnackbar } from 'notistack';
@@ -28,9 +28,8 @@ export default function UsersAutocomplete({
   disabled?: boolean;
   sx?: SxProps<Theme>;
 }) {
-  const user = useAppStore(state => state.user);
-  const documents = useAppStore(state => state.documents);
-  const cloudDocuments = documents.filter(d => !!d.cloud).map(d => d.cloud) as CloudDocument[];
+  const { user } = useSession();
+  const { cloudDocuments } = useDocuments();
 
   const users: User[] = cloudDocuments.reduce((users, document) => {
     const author = document.author;

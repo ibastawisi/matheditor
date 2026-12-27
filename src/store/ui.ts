@@ -1,13 +1,20 @@
-import type { StateCreator } from 'zustand';
-import type { Collaborator, CollabStatus } from '@/types';
-import type { AppStore } from './store';
+import type { StateCreator } from "zustand";
+import type { Collaborator, CollabStatus } from "@/types";
+import type { AppStore } from "./store";
 
-export interface Diff { open: boolean; old?: string; new?: string; }
+export interface Diff {
+  open: boolean;
+  old?: string;
+  new?: string;
+}
+
 /** The live session of the document being edited */
-export interface Live { status: CollabStatus; collaborators: Collaborator[]; }
+export interface Live {
+  status: CollabStatus;
+  collaborators: Collaborator[];
+}
 
 export interface UiSlice {
-  initialized: boolean;
   drawer: boolean;
   /** Whether the drawer's latest open/close change should animate */
   drawerAnimated: boolean;
@@ -24,16 +31,27 @@ export interface UiSlice {
 }
 
 export const createUiSlice: StateCreator<AppStore, [], [], UiSlice> = (set) => ({
-  initialized: false,
   drawer: false,
   drawerAnimated: false,
   drawerTab: null,
   page: 1,
   diff: { open: false },
   live: null,
-  toggleDrawer: (open, animate = true) => set(state => ({ drawer: open ?? !state.drawer, drawerAnimated: animate })),
+  toggleDrawer: (open, animate = true) =>
+    set((state) => ({
+      drawer: open ?? !state.drawer,
+      drawerAnimated: animate,
+    })),
   setDrawerTab: (drawerTab) => set({ drawerTab }),
   setPage: (page) => set({ page }),
-  setDiff: (diff) => set(state => ({ diff: { ...state.diff, ...diff } })),
-  setLive: (live) => set(state => ({ live: live && { status: "connecting", collaborators: [], ...state.live, ...live } })),
+  setDiff: (diff) => set((state) => ({ diff: { ...state.diff, ...diff } })),
+  setLive: (live) =>
+    set((state) => ({
+      live: live && {
+        status: "connecting",
+        collaborators: [],
+        ...state.live,
+        ...live,
+      },
+    })),
 });

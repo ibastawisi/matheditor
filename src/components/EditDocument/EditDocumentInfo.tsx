@@ -1,6 +1,7 @@
 import { LocalDocumentRevision, User, UserDocumentRevision } from '@/types';
 import RevisionCard from './EditRevisionCard';
 import { useAppStore } from '@/store';
+import { useCreateLocalRevision, useSession, useUserDocument } from '@/queries';
 import Grid from '@mui/material/Grid';
 import { Avatar, Badge, Box, Button, Chip, Portal, Typography, useScrollTrigger } from '@mui/material';
 import { Close, Compare, History, Info, Search, Settings, Share, Toc } from '@mui/icons-material';
@@ -30,18 +31,12 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
   const [titleRef, { height: titleHeight }] = useMeasure<HTMLElement>();
   const [tocHeaderRef, { height: tocHeaderHeight }] = useMeasure<HTMLDivElement>();
   const setDiff = useAppStore(state => state.setDiff);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
+  const { mutateAsync: createLocalRevision } = useCreateLocalRevision();
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
   const isPersistent = useIsPersistentDrawer();
   const closeIfTemporary = isPersistent ? undefined : () => toggleDrawer(false);
-  const user = useAppStore(state => state.user);
-  const userDocument = useAppStore(state =>
-    state.documents.find(d =>
-      d.id === documentId ||
-      d.local?.handle?.toLowerCase() === documentId ||
-      d.cloud?.handle?.toLowerCase() === documentId
-    )
-  );
+  const { user } = useSession();
+  const userDocument = useUserDocument(documentId);
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
   const doc = localDocument ?? cloudDocument;
@@ -95,7 +90,7 @@ export default function EditDocumentInfo({ editorRef, editor, documentId }: { ed
       createdAt: localDocument.updatedAt,
       data,
     }
-    const { data: localRevision } = await createLocalRevision(payload);
+    const { localRevision } = await createLocalRevision(payload);
     return localRevision;
   }
 

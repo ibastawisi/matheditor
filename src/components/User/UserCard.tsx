@@ -1,6 +1,6 @@
 "use client"
 import { User } from '@/types';
-import { useAppStore } from '@/store';
+import { useSession } from '@/queries';
 import RouterLink from 'next/link'
 import { memo } from 'react';
 import { signIn, signOut } from "next-auth/react";
@@ -13,7 +13,7 @@ import { enqueueSnackbar } from 'notistack';
 const UserCard: React.FC<{ user?: User, showActions?: boolean }> = memo(({ user, showActions }) => {
   const login = () => signIn("google", undefined, { prompt: "select_account" });
   const logout = () => signOut();
-  const initialized = useAppStore(state => state.initialized);
+  const { isReady: initialized } = useSession();
   const showLogout = showActions && user;
   const showLogin = showActions && initialized && !user;
 

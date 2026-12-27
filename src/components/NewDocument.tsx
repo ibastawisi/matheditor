@@ -1,16 +1,22 @@
 "use client"
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { v4 as uuidv4, validate } from "uuid";
+import { v4 as uuidv4 } from "uuid";
 import * as React from 'react';
-import { CheckHandleResponse, CloudDocument, DocumentCreateInput, User, UserDocument } from '@/types';
-import { useCallback, useEffect, useState } from 'react';
-import { useAppStore } from '@/store';
+import { CloudDocument, DocumentCreateInput, User, UserDocument } from '@/types';
+import { useEffect, useState } from 'react';
+import {
+  sanitizeHandle,
+  useCreateCloudDocument,
+  useCreateLocalDocument,
+  useForkDocument,
+  useHandleValidation,
+  useSession,
+} from '@/queries';
 import DocumentCard from './DocumentCard';
 import { Container, Box, Avatar, Typography, TextField, Button, FormControlLabel, FormHelperText, Switch, Checkbox } from '@mui/material';
 import { Article, Add } from '@mui/icons-material';
 import useOnlineStatus from '@/hooks/useOnlineStatus';
 import UsersAutocomplete from './User/UsersAutocomplete';
-import { debounce } from '@mui/material/utils';
 import type { SerializedParagraphNode, SerializedRootNode, SerializedTextNode } from "lexical";
 import type { SerializedHeadingNode } from "@lexical/rich-text";
 import { DEFAULT_PAGE_SETUP } from "@/editor/extensions/pages/constants";
@@ -58,43 +64,40 @@ const getEditorData = (title: string) => {
 }
 
 const NewDocument: React.FC<{ cloudDocument?: CloudDocument }> = ({ cloudDocument }) => {
-  const initialized = useAppStore(state => state.initialized);
-  const user = useAppStore(state => state.user);
+  const { user, isReady: initialized } = useSession();
   const unauthenticated = initialized && !user;
   const isOnline = useOnlineStatus();
   const [input, setInput] = useState<Partial<DocumentCreateInput>>({});
-  const [validating, setValidating] = useState(false);
-  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
-  const hasErrors = Object.keys(validationErrors).length > 0;
   const [saveToCloud, setSaveToCloud] = useState(false);
-  const forkLocalDocument = useAppStore(state => state.forkLocalDocument);
-  const forkCloudDocument = useAppStore(state => state.forkCloudDocument);
-  const createLocalDocument = useAppStore(state => state.createLocalDocument);
-  const createCloudDocument = useAppStore(state => state.createCloudDocument);
+  const { mutateAsync: createLocalDocument } = useCreateLocalDocument();
+  const { mutate: createCloudDocument } = useCreateCloudDocument();
   const pathname = usePathname();
   const baseId = pathname.split('/')[2]?.toLowerCase();
   const searchParams = useSearchParams();
   const revisionId = searchParams.get('v');
   const [base, setBase] = useState<UserDocument | undefined>(cloudDocument ? { id: cloudDocument.id, cloud: cloudDocument } : undefined);
 
+  const { data: forked } = useForkDocument(baseId, revisionId);
+
+  const { validating, error: handleError, hasError } = useHandleValidation({
+    type: "document",
+    value: input.handle || "",
+    enabled: isOnline,
+  });
+
   useEffect(() => {
-    const loadDocument = async (id: string) => {
-      const { data: editorDocument } = await forkLocalDocument({ id, revisionId });
-      if (editorDocument) {
-        const { data, ...rest } = editorDocument;
-        const localDocument = { ...rest, revisions: [] };
-        setBase({ ...base, id: editorDocument.id, local: localDocument });
-        setInput({ ...input, data, baseId: editorDocument.id });
-        return;
-      }
-      const { data: forkedDocument } = await forkCloudDocument({ id, revisionId });
-      if (!forkedDocument) return;
-      const { data, ...userDocument } = forkedDocument;
+    if (!forked) return;
+    if (forked.source === "local") {
+      const { data, ...rest } = forked.editorDocument;
+      const localDocument = { ...rest, revisions: [] };
+      setBase(prev => ({ ...prev, id: forked.editorDocument.id, local: localDocument }));
+      setInput(prev => ({ ...prev, data, baseId: forked.editorDocument.id }));
+    } else {
+      const { data, ...userDocument } = forked.userDocument;
       setBase(userDocument);
-      setInput({ ...input, data, baseId: userDocument.id });
+      setInput(prev => ({ ...prev, data, baseId: userDocument.id }));
     }
-    baseId && loadDocument(baseId);
-  }, []);
+  }, [forked]);
 
   const router = useRouter();
   const navigate = (path: string) => router.push(path, { scroll: false });
@@ -113,51 +116,31 @@ const NewDocument: React.FC<{ cloudDocument?: CloudDocument }> = ({ cloudDocumen
       createdAt,
       updatedAt: createdAt,
     };
-    const { data: localDocument } = await createLocalDocument(payload);
-    if (localDocument) {
-      if (saveToCloud) createCloudDocument(payload);
-      const href = `/edit/${payload.handle || payload.id}`;
-      navigate(href);
+    try {
+      const localDocument = await createLocalDocument(payload);
+      if (localDocument) {
+        if (saveToCloud) createCloudDocument(payload);
+        const href = `/edit/${payload.handle || payload.id}`;
+        navigate(href);
+      }
+    } catch {
+      // handled gracefully
     }
   };
 
   const updateInput = (partial: Partial<DocumentCreateInput>) => {
     setInput(input => ({ ...input, ...partial }));
-  }
+  };
 
   const updateCoauthors = (users: (User | string)[]) => {
     const coauthors = users.map(u => typeof u === "string" ? u : u.email);
     updateInput({ coauthors });
-  }
-
-  const updateHandle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const handle = event.target.value.trim().toLowerCase().replace(/[^A-Za-z0-9]/g, "-");
-    updateInput({ handle });
-    if (!handle) return setValidationErrors({});
-    if (handle.length < 3) {
-      return setValidationErrors({ handle: "Handle is too short: Handle must be at least 3 characters long" });
-    }
-    if (!/^[a-zA-Z0-9-]+$/.test(handle)) {
-      return setValidationErrors({ handle: "Invalid Handle: Handle must only contain letters, numbers, and hyphens" });
-    }
-    if (validate(handle)) {
-      return setValidationErrors({ handle: "Invalid Handle: Handle must not be a UUID" });
-    }
-    setValidating(true);
-    checkHandle(handle);
   };
 
-  const checkHandle = useCallback(debounce(async (handle: string) => {
-    try {
-      const response = await fetch(`/api/documents/check?handle=${handle}`);
-      const { error } = await response.json() as CheckHandleResponse;
-      if (error) setValidationErrors({ handle: `${error.title}: ${error.subtitle}` });
-      else setValidationErrors({});
-    } catch (error) {
-      setValidationErrors({ handle: `Something went wrong: Please try again later` });
-    }
-    setValidating(false);
-  }, 500), []);
+  const updateHandle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handle = sanitizeHandle(event.target.value);
+    updateInput({ handle });
+  };
 
   return (
     <Container maxWidth="xs" sx={{ flex: 1 }}>
@@ -180,10 +163,10 @@ const NewDocument: React.FC<{ cloudDocument?: CloudDocument }> = ({ cloudDocumen
             disabled={!isOnline}
             value={input.handle || ""}
             onChange={updateHandle}
-            error={!validating && !!validationErrors.handle}
+            error={!validating && Boolean(handleError)}
             helperText={
               validating ? "Validating..."
-                : validationErrors.handle ? validationErrors.handle
+                : handleError ? handleError
                   : input.handle ? `https://matheditor.me/view/${input.handle}`
                     : "This will be used in the URL of your document"
             }
@@ -213,7 +196,7 @@ const NewDocument: React.FC<{ cloudDocument?: CloudDocument }> = ({ cloudDocumen
               Collab documents are open for anyone to edit.
             </FormHelperText>
           </>}
-          <Button type="submit" disabled={!!(baseId && !base) || validating || hasErrors} fullWidth variant="contained" startIcon={<Add />} sx={{ my: 2 }}>Create</Button>
+          <Button type="submit" disabled={!!(baseId && !base) || validating || hasError} fullWidth variant="contained" startIcon={<Add />} sx={{ my: 2 }}>Create</Button>
         </Box>
 
       </Box>
