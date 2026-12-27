@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import logo from "@public/logo.svg";
 import Image from 'next/image';
 import { useAppStore } from '@/store';
+import { useSession } from '@/queries';
 import { useScrollTrigger, Zoom, Box, AppBar, Toolbar, Typography, IconButton, Avatar, AvatarGroup, Fab, Link, Tooltip } from '@mui/material';
 import { Print, KeyboardArrowUp, Info, CloudOff, CloudSync } from '@mui/icons-material';
 
@@ -77,7 +78,7 @@ function LivePresence() {
 export function TopAppBarActions({ inert }: { inert?: boolean }) {
   const pathname = usePathname();
   const showPrintButton = !!['/edit', '/view', '/playground'].find(path => pathname.startsWith(path));
-  const user = useAppStore(state => state.user);
+  const { user } = useSession();
   const handlePrint = () => { window.print(); };
 
   return (
@@ -111,10 +112,8 @@ export function TopAppBarActions({ inert }: { inert?: boolean }) {
 const TopAppBar: React.FC = () => {
   const drawerOpen = useAppStore(state => state.drawer);
   const toggleDrawer = useAppStore(state => state.toggleDrawer);
-  const load = useAppStore(state => state.load);
   const pathname = usePathname();
   const showDrawerButton = !!['/edit', '/view'].find(path => pathname.startsWith(path));
-  const initialized = useAppStore(state => state.initialized);
 
   const handleToggleDrawer = () => { toggleDrawer(); }
 
@@ -124,7 +123,6 @@ const TopAppBar: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!initialized) load();
     if (!window.visualViewport) return;
     window.visualViewport.addEventListener("resize", handleResize);
     return () => {

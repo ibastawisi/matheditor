@@ -1,8 +1,8 @@
-import type { GetImageSignedUrlResponse, PostImageUploadResponse } from "@/types";
 import { cacheInlineSvg } from "@/editor/extensions/image/utils";
+import { getQueryClient } from "@/queries/client";
+import { imageSignedUrlQueryOptions, requestImageUpload } from "@/queries/images";
+import { queryKeys } from "@/queries/keys";
 import type { Services } from "./types";
-
-const signedUrlPromises = new Map<string, Promise<string>>();
 
 const hashFile = async (file: File): Promise<string | undefined> => {
   if (typeof crypto === "undefined" || !crypto.subtle) return undefined;
@@ -19,26 +19,9 @@ export const defaultServices: Services = {
         hashFile(file),
         contentType === "image/svg+xml" ? file.text() : Promise.resolve(null),
       ]);
-      const response = await fetch("/api/images", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hash, contentType }),
-      });
-      const { data, error } = (await response.json()) as PostImageUploadResponse;
-      if (!response.ok || error || !data) {
-        return { error: error ?? new Error("Uploading image failed"), data: null };
-      }
-      if (data.uploadUrl) {
-        const uploadResponse = await fetch(data.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": contentType },
-          body: file,
-        });
-        if (!uploadResponse.ok) {
-          return { error: new Error("Uploading image failed"), data: null };
-        }
-      }
-      signedUrlPromises.set(data.path, Promise.resolve(data.signedUrl));
+      const data = await requestImageUpload(file, { hash, contentType });
+      const fileName = data.path.split("/").pop()!;
+      getQueryClient().setQueryData(queryKeys.images.signedUrl(fileName), data.signedUrl);
       if (svgText !== null) {
         cacheInlineSvg(data.fullPath, svgText);
       }
@@ -57,21 +40,11 @@ export const defaultServices: Services = {
   getImageSignedUrl: async (path: string) => {
     const fileName = path.split("/").pop()!;
     try {
-      let promise = signedUrlPromises.get(fileName);
-      if (!promise) {
-        promise = fetch(`/api/images/${encodeURIComponent(fileName)}`).then(async (response) => {
-          const { data, error } = (await response.json()) as GetImageSignedUrlResponse;
-          if (!response.ok || error || !data) {
-            throw error ?? new Error("Getting image signed url failed");
-          }
-          return data.signedUrl;
-        });
-        signedUrlPromises.set(fileName, promise);
-      }
-      const signedUrl = await promise;
+      const signedUrl = await getQueryClient().query(
+        imageSignedUrlQueryOptions(fileName)
+      );
       return { error: null, data: { signedUrl } };
     } catch (error) {
-      signedUrlPromises.delete(fileName);
       return { error, data: null };
     }
   },

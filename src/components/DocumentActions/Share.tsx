@@ -1,5 +1,5 @@
 "use client"
-import { useAppStore } from "@/store";
+import { useSession, useUpdateCloudDocument } from "@/queries";
 import { DocumentUpdateInput, User, UserDocument } from "@/types";
 import { CloudOff, ContentCopy, Share } from "@mui/icons-material";
 import { IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Tabs, Tab, FormControl, FormLabel, FormControlLabel, FormHelperText, useMediaQuery, ListItemIcon, ListItemText, MenuItem, Select, Typography, Switch } from "@mui/material";
@@ -16,8 +16,8 @@ import { enqueueSnackbar } from 'notistack';
  * dialog's title, content and actions, or a plain panel with its own buttons.
  */
 export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 'dialog' | 'panel', onClose?: () => void }> = ({ userDocument, variant = 'panel', onClose }) => {
-  const updateCloudDocument = useAppStore(state => state.updateCloudDocument);
-  const user = useAppStore(state => state.user);
+  const { mutateAsync: updateCloudDocument } = useUpdateCloudDocument();
+  const { user } = useSession();
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
   const isCloud = !!cloudDocument;
@@ -72,29 +72,37 @@ export const ShareDocumentForm: React.FC<{ userDocument: UserDocument, variant?:
     const payload: { id: string, partial: DocumentUpdateInput } = { id, partial: { private: !isPrivate } };
     if (isPublished) payload.partial.published = false;
     if (isCollab) payload.partial.collab = false;
-    const { data: updatedDocument } = await updateCloudDocument(payload);
-    if (updatedDocument) {
-      enqueueSnackbar("Document Privacy Updated", {
-        description: `Document is now ${payload.partial.private ? "private" : "shared by link"}`
-      });
+    try {
+      const updatedDocument = await updateCloudDocument(payload);
+      if (updatedDocument) {
+        enqueueSnackbar("Document Privacy Updated", {
+          description: `Document is now ${payload.partial.private ? "private" : "shared by link"}`
+        });
+      }
+    } catch {
+      // Error toast is handled by useUpdateCloudDocument
     }
   }
 
   const toggleCollab = async () => {
     if (!isCloud) return enqueueSnackbar("Document is not saved to the cloud", { description: "Please save document to the cloud first" });
     const payload = { id, partial: { collab: !isCollab } };
-    const { data: updatedDocument } = await updateCloudDocument(payload);
-    if (updatedDocument) {
-      enqueueSnackbar("Document Collaboration Updated", {
-        description: `Document is now ${payload.partial.collab ? "collaborative" : "shared by link"}`
-      });
+    try {
+      const updatedDocument = await updateCloudDocument(payload);
+      if (updatedDocument) {
+        enqueueSnackbar("Document Collaboration Updated", {
+          description: `Document is now ${payload.partial.collab ? "collaborative" : "shared by link"}`
+        });
+      }
+    } catch {
+      // Error toast is handled by useUpdateCloudDocument
     }
   };
 
   const updateCoauthors = (users: (User | string)[]) => {
     if (!cloudDocument) return enqueueSnackbar("Document is not saved to the cloud", { description: "Please save document to the cloud first" });
     const coauthors = users.map(u => typeof u === "string" ? u : u.email);
-    updateCloudDocument({ id: cloudDocument.id, partial: { coauthors } });
+    updateCloudDocument({ id: cloudDocument.id, partial: { coauthors } }).catch(() => {});
   }
 
   const shareDisabled = !cloudDocument || (isPrivate && (format === "embed" || format === "pdf" || format === "docx"));

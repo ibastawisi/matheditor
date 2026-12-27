@@ -2,10 +2,25 @@
 import * as React from 'react';
 import { UserDocumentRevision } from '@/types';
 import { memo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { SxProps, Theme } from '@mui/material/styles';
 import { Card, CardActionArea, CardHeader, Avatar, CardActions, Chip, IconButton, Button } from '@mui/material';
 import { Cloud, CloudSync, CloudUpload, Delete, DeleteForever, History, MobileFriendly, Update } from '@mui/icons-material';
 import { useAppStore } from '@/store';
+import {
+  announceError,
+  cloudRevisionQueryOptions,
+  localRevisionQueryOptions,
+  useCreateCloudDocument,
+  useCreateCloudRevision,
+  useCreateLocalRevision,
+  useDeleteCloudRevision,
+  useDeleteLocalRevision,
+  useSession,
+  useUpdateCloudDocument,
+  useUpdateLocalDocument,
+  useUserDocument,
+} from '@/queries';
 import { CLEAR_HISTORY_COMMAND, type LexicalEditor } from 'lexical';
 import { SKIP_SAVE_TAG } from '@/editor/commands';
 import { findMatchingRevision, hasUnsavedChanges } from '@/shared/checksum';
@@ -20,20 +35,19 @@ const RevisionCard: React.FC<{
   editorRef: React.RefObject<LexicalEditor | null>,
   sx?: SxProps<Theme> | undefined
 }> = memo(({ revision, editorRef, sx }) => {
+  const queryClient = useQueryClient();
   const setDiff = useAppStore(state => state.setDiff);
-  const getLocalRevision = useAppStore(state => state.getLocalRevision);
-  const getCloudRevision = useAppStore(state => state.getCloudRevision);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
-  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
-  const createCloudDocument = useAppStore(state => state.createCloudDocument);
-  const createCloudRevision = useAppStore(state => state.createCloudRevision);
-  const updateCloudDocument = useAppStore(state => state.updateCloudDocument);
-  const deleteLocalRevision = useAppStore(state => state.deleteLocalRevision);
-  const deleteCloudRevision = useAppStore(state => state.deleteCloudRevision);
-  const user = useAppStore(state => state.user);
+  const { mutateAsync: createLocalRevision } = useCreateLocalRevision();
+  const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
+  const { mutateAsync: createCloudDocument } = useCreateCloudDocument();
+  const { mutateAsync: createCloudRevision } = useCreateCloudRevision();
+  const { mutateAsync: updateCloudDocument } = useUpdateCloudDocument();
+  const { mutate: deleteLocalRevision } = useDeleteLocalRevision();
+  const { mutate: deleteCloudRevision } = useDeleteCloudRevision();
+  const { user } = useSession();
   const login = () => signIn("google", undefined, { prompt: "select_account" });
   const isOnline = useOnlineStatus();
-  const userDocument = useAppStore(state => state.documents.find(d => d.id === revision.documentId));
+  const userDocument = useUserDocument(revision.documentId);
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
   const isLocalDocument = !!localDocument;
@@ -70,13 +84,23 @@ const RevisionCard: React.FC<{
   const setAsNew = () => setDiff({ new: revision.id });
 
   const getEditorDocumentRevision = async () => {
-    const { data: localRevision } = await getLocalRevision(revision.id);
-    if (localRevision) return localRevision;
-    const { data: cloudRevision } = await getCloudRevision(revision.id);
-    if (!cloudRevision) return;
-    createLocalRevision(cloudRevision);
-    return cloudRevision;
-  }
+    const localRev = await queryClient.query({
+      ...localRevisionQueryOptions(revision.id),
+      staleTime: 'static',
+    }).catch(() => null);
+    if (localRev) return localRev;
+    try {
+      const cloudRev = await queryClient.query({
+        ...cloudRevisionQueryOptions(revision.id),
+        staleTime: 'static',
+      });
+      void createLocalRevision(cloudRev).catch(() => {});
+      return cloudRev;
+    } catch (error) {
+      announceError(error);
+      return null;
+    }
+  };
 
   const getLocalEditorData = () => editorRef.current?.getEditorState().toJSON();
 
@@ -90,10 +114,10 @@ const RevisionCard: React.FC<{
       checksum: localDocument.checksum,
       createdAt: localDocument.updatedAt,
       data,
-    }
-    const { data: localRevision } = await createLocalRevision(payload);
+    };
+    const { localRevision } = await createLocalRevision(payload);
     return localRevision;
-  }
+  };
 
   const createRevision = async () => {
     if (unsavedChanges) await saveEditorRevision();
@@ -118,42 +142,44 @@ const RevisionCard: React.FC<{
     }
     if (isLocalDocument && !isCloudDocument) {
       const editorDocument = { ...localDocument, data: editorDocumentRevision.data, revisions: [] };
-      return createCloudDocument(editorDocument);
+      return createCloudDocument(editorDocument).catch(() => {});
     }
-    const { data: cloudRevision } = await createCloudRevision(editorDocumentRevision);
-    return cloudRevision;
-  }
+    return createCloudRevision(editorDocumentRevision).catch(() => {});
+  };
 
   const viewRevision = async () => {
     NProgress.start();
-    if (unsavedChanges) await saveEditorRevision();
-    if (diff.open) setDiff({ old: revision.id, new: revision.id });
-    const editorDocumentRevision = await getEditorDocumentRevision();
-    if (!editorDocumentRevision) return NProgress.done();
-    const editor = editorRef.current;
-    if (!editor) return NProgress.done();
-    const state = editor.parseEditorState(editorDocumentRevision.data);
-    editor.update(() => {
-      editor.setEditorState(state, { tag: SKIP_SAVE_TAG });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-    });
-    await updateLocalDocument({
-      id: editorDocumentRevision.documentId,
-      partial: {
-        head: editorDocumentRevision.id,
-        checksum: editorDocumentRevision.checksum,
-        updatedAt: editorDocumentRevision.createdAt,
-        data: editorDocumentRevision.data,
-      },
-    });
-    NProgress.done();
-  }
+    try {
+      if (unsavedChanges) await saveEditorRevision();
+      if (diff.open) setDiff({ old: revision.id, new: revision.id });
+      const editorDocumentRevision = await getEditorDocumentRevision();
+      if (!editorDocumentRevision) return;
+      const editor = editorRef.current;
+      if (!editor) return;
+      const state = editor.parseEditorState(editorDocumentRevision.data);
+      editor.update(() => {
+        editor.setEditorState(state, { tag: SKIP_SAVE_TAG });
+        editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+      });
+      await updateLocalDocument({
+        id: editorDocumentRevision.documentId,
+        partial: {
+          head: editorDocumentRevision.id,
+          checksum: editorDocumentRevision.checksum,
+          updatedAt: editorDocumentRevision.createdAt,
+          data: editorDocumentRevision.data,
+        },
+      });
+    } finally {
+      NProgress.done();
+    }
+  };
 
   const updateCloudHead = async () => {
     if (!isLocalHead) viewRevision();
     const payload = { id: revision.documentId, partial: { head: revision.id, updatedAt: revision.createdAt } };
-    await updateCloudDocument(payload);
-  }
+    await updateCloudDocument(payload).catch(() => {});
+  };
 
   const deleteRevision = async () => {
     const variant = isLocalRevision ? 'Local' : 'Cloud';
@@ -167,7 +193,7 @@ const RevisionCard: React.FC<{
       if (isLocalRevision) deleteLocalRevision({ id: revision.id, documentId: revision.documentId });
       else deleteCloudRevision({ id: revision.id, documentId: revision.documentId });
     }
-  }
+  };
 
   return (
     <Card variant="outlined"

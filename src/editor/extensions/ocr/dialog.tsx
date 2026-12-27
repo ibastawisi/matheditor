@@ -6,9 +6,9 @@ import { useState, useCallback } from "react";
 import { setOpenDialog } from "@/editor/extensions/store";
 import { Announcement } from "@/types";
 import { ANNOUNCE_COMMAND } from "@/editor/commands";
-import { isMimeType,  } from "@lexical/utils";
+import { isMimeType } from "@lexical/utils";
+import { toAppError, usePix2Text } from "@/queries";
 
-const FASTAPI_URL = process.env.NEXT_PUBLIC_FASTAPI_URL;
 const ACCEPTABLE_IMAGE_TYPES = [
   'image/',
   'image/heic',
@@ -20,12 +20,31 @@ const ACCEPTABLE_IMAGE_TYPES = [
 const OCRDialog: React.FC = () => {
   const [editor] = useLexicalComposerContext();
   const [formData, setFormData] = useState({ value: "" });
-  const [loading, setLoading] = useState(false);
+  const { mutateAsync: pix2text, isPending: loading } = usePix2Text();
 
   const updateFormData = async (event: any) => {
     const { name, value } = event.target;
     setFormData({ ...formData, [name]: value });
   };
+
+  const annouunce = useCallback((announcement: Announcement) => {
+    editor.dispatchCommand(ANNOUNCE_COMMAND, announcement);
+  }, [editor]);
+
+  const ocr = useCallback(async (blob: Blob) => {
+    try {
+      return await pix2text(blob);
+    } catch (error) {
+      const { title, subtitle } = toAppError(error);
+      annouunce({ message: { title, subtitle } });
+    }
+  }, [pix2text, annouunce]);
+
+  const updateValue = useCallback(async (blob: Blob) => {
+    const latex = await ocr(blob);
+    if (!latex) return;
+    setFormData(prev => ({ ...prev, value: latex }));
+  }, [ocr]);
 
   const handleFilesChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -35,61 +54,29 @@ const OCRDialog: React.FC = () => {
     if (isMimeType(file, ACCEPTABLE_IMAGE_TYPES)) {
       updateValue(file);
     } else {
-      annouunce({ message: { title: "Uploading image failed", subtitle: "Unsupported file type" } })
+      annouunce({ message: { title: "Uploading image failed", subtitle: "Unsupported file type" } });
     }
-  }, []);
-
-  const ocr = useCallback(async (blob: Blob) => {
-    try {
-      setLoading(true);
-      const formData = new FormData();
-      formData.append("file", blob);
-
-      const response = await fetch(`${FASTAPI_URL}/pix2text`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!response.ok) {
-        throw new Error(`Server responded with status ${response.status}`)
-      }
-      const result = await response.json();
-      return result.generated_text;
-    } catch (error: any) {
-      annouunce({ message: { title: "Something went wrong", subtitle: error.message } })
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const updateValue = useCallback(async (blob: Blob) => {
-    const latex = await ocr(blob);
-    if (!latex) return;
-    setFormData({ ...formData, value: latex });
-  }, [formData]);
+  }, [updateValue, annouunce]);
 
   const readFromClipboard = useCallback(async () => {
     try {
       window.focus();
-      const clipboardItem = await navigator.clipboard.read()
+      const clipboardItem = await navigator.clipboard.read();
       if (!clipboardItem) {
-        throw new Error('Clipboard is empty')
+        throw new Error('Clipboard is empty');
       }
-      const data = await clipboardItem[0].getType('image/png').catch(err => {
-        throw new Error('Clipboard item is not an image')
-      })
-      updateValue(data)
+      const data = await clipboardItem[0].getType('image/png').catch(() => {
+        throw new Error('Clipboard item is not an image');
+      });
+      updateValue(data);
     } catch (err: any) {
-      annouunce({ message: { title: "Reading image failed", subtitle: err.message } })
+      annouunce({ message: { title: "Reading image failed", subtitle: err.message } });
     }
-  }, []);
-
-  const annouunce = useCallback((announcement: Announcement) => {
-    editor.dispatchCommand(ANNOUNCE_COMMAND, announcement);
-  }, [editor]);
+  }, [updateValue, annouunce]);
 
   const closeDialog = () => {
-    setOpenDialog(editor, null)
-  }
+    setOpenDialog(editor, null);
+  };
 
   const handleSubmit = async () => {
     const { value } = formData;
@@ -120,7 +107,7 @@ const OCRDialog: React.FC = () => {
         <Button type='submit' onClick={handleSubmit} disabled={loading}>Save</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default OCRDialog;

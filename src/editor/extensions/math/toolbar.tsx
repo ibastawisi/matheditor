@@ -13,6 +13,7 @@ import { Delete, Draw, Edit, Menu, Save } from "@mui/icons-material";
 import useColorMode from "@/hooks/useColorMode";
 import { ANNOUNCE_COMMAND } from "@/editor/commands";
 import { Announcement } from "@/types";
+import { toAppError, usePix2Text } from "@/queries";
 
 import dynamic from "next/dynamic";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
@@ -31,7 +32,6 @@ const EraserIcon = () => <SvgIcon fontSize='small'>
   <path d="M16.24 3.56l4.95 4.94c.78.79.78 2.05 0 2.84L12 20.53a4.008 4.008 0 0 1-5.66 0L2.81 17c-.78-.79-.78-2.05 0-2.84l10.6-10.6c.79-.78 2.05-.78 2.83 0M4.22 15.58l3.54 3.53c.78.79 2.04.79 2.83 0l3.53-3.53-4.95-4.95-4.95 4.95z" fill="currentColor"></path>
 </SvgIcon>;
 
-const FASTAPI_URL = process.env.NEXT_PUBLIC_FASTAPI_URL;
 // Matches the math virtual keyboard height (--_keyboard-height in index.css)
 const DRAW_CANVAS_HEIGHT = 295;
 
@@ -59,7 +59,7 @@ export default function MathTools({ nodeKey, sx }: { nodeKey: NodeKey, sx?: SxPr
   const [fontSize, setFontSize] = useState('16px');
   const [textColor, setTextColor] = useState<string>();
   const [backgroundColor, setBackgroundColor] = useState<string>();
-  const [loading, setLoading] = useState(false);
+  const { mutateAsync: pix2text, isPending: loading } = usePix2Text();
   const [drawTool, setDrawTool] = useState<"freedraw" | "eraser">("freedraw");
 
   useEffect(() => {
@@ -215,25 +215,12 @@ export default function MathTools({ nodeKey, sx }: { nodeKey: NodeKey, sx?: SxPr
 
   const ocr = useCallback(async (blob: Blob) => {
     try {
-      setLoading(true);
-      const formData = new FormData();
-      formData.append("file", blob);
-
-      const response = await fetch(`${FASTAPI_URL}/pix2text`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!response.ok) {
-        throw new Error(`Server responded with status ${response.status}`)
-      }
-      const result = await response.json();
-      return result.generated_text;
-    } catch (error: any) {
-      annouunce({ message: { title: "Something went wrong", subtitle: error.message } })
-    } finally {
-      setLoading(false);
+      return await pix2text(blob);
+    } catch (error) {
+      const { title, subtitle } = toAppError(error);
+      annouunce({ message: { title, subtitle } });
     }
-  }, []);
+  }, [pix2text]);
 
   const handleFreeHand = useCallback(async () => {
     const exportToBlob = await import('@excalidraw/excalidraw').then((module) => module.exportToBlob).catch((e) => console.error(e));

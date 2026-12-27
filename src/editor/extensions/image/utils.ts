@@ -1,4 +1,7 @@
 import { setDOMUnmanaged } from "lexical";
+import { getQueryClient } from "@/queries/client";
+import { inlineSvgQueryOptions } from "@/queries/images";
+import { queryKeys } from "@/queries/keys";
 
 export function getImageDimensions(src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
@@ -13,30 +16,16 @@ export function getImageDimensions(src: string): Promise<{ width: number; height
 
 const SVG_PAYLOAD_REGEX = /<!-- payload-start -->\s*(.+?)\s*<!-- payload-end -->/;
 
-const svgCache = new Map<string, string>();
-const svgFetchPromises = new Map<string, Promise<string | null>>();
-
 export function cacheInlineSvg(src: string, svgText: string) {
-  svgCache.set(src, svgText);
+  if (typeof window === "undefined") return;
+  getQueryClient().setQueryData(queryKeys.images.inlineSvg(src), svgText);
 }
 
 export function prefetchInlineSvg(src: string, signedUrl: string): Promise<string | null> {
-  const cached = svgCache.get(src);
-  if (cached !== undefined) return Promise.resolve(cached);
-  const existing = svgFetchPromises.get(src);
-  if (existing) return existing;
-  const promise = fetch(signedUrl)
-    .then((response) => (response.ok ? response.text() : null))
-    .then((text) => {
-      if (text !== null) svgCache.set(src, text);
-      return text;
-    })
-    .catch(() => null)
-    .finally(() => {
-      svgFetchPromises.delete(src);
-    });
-  svgFetchPromises.set(src, promise);
-  return promise;
+  if (typeof window === "undefined") return Promise.resolve(null);
+  return getQueryClient()
+    .query(inlineSvgQueryOptions(src, signedUrl))
+    .catch(() => null);
 }
 
 /** Decodes an svg data url and strips any embedded editor payload */
@@ -89,8 +78,11 @@ export function createInlineSvg(
     return svg;
   }
 
-  const cached = svgCache.get(src);
-  if (cached !== undefined) {
+  const cached =
+    typeof window !== "undefined"
+      ? getQueryClient().getQueryData<string | null>(queryKeys.images.inlineSvg(src))
+      : undefined;
+  if (cached) {
     populateInlineSvg(svg, cached, width, height);
     return svg;
   }

@@ -1,5 +1,12 @@
 "use client"
-import { useAppStore } from "@/store";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  cloudDocumentQueryOptions,
+  localDocumentQueryOptions,
+  localRevisionQueryOptions,
+  useCreateLocalRevision,
+  useUpdateLocalDocument,
+} from "@/queries";
 import { UserDocument } from "@/types";
 import { Restore } from "@mui/icons-material";
 import { Button, IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
@@ -8,11 +15,9 @@ import { enqueueSnackbar } from 'notistack';
 import { findMatchingRevision } from '@/shared/checksum';
 
 const RestoreDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'button' | 'iconbutton', closeMenu?: () => void, sx?: SxProps<Theme> | undefined }> = ({ userDocument, variant = 'iconbutton', closeMenu, sx }) => {
-  const getLocalDocument = useAppStore(state => state.getLocalDocument);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
-  const getLocalRevision = useAppStore(state => state.getLocalRevision);
-  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
-  const getCloudDocument = useAppStore(state => state.getCloudDocument);
+  const queryClient = useQueryClient();
+  const { mutateAsync: createLocalRevision } = useCreateLocalRevision();
+  const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
   const localDocument = userDocument.local!;
   const cloudDocument = userDocument.cloud!;
   const id = userDocument.id;
@@ -23,21 +28,40 @@ const RestoreDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuite
   const handleRestore = async () => {
     if (closeMenu) closeMenu();
     if (!isLocalHeadLocalRevision) {
-      const { data: localEditorDocument } = await getLocalDocument(id);
+      const localEditorDocument = await queryClient.query(localDocumentQueryOptions(id)).catch(() => null);
       if (!localEditorDocument) return enqueueSnackbar("Document Not Found");
-      const editorDocumentRevision = { id: localEditorDocument.head, documentId: localEditorDocument.id, checksum: localEditorDocument.checksum, createdAt: localEditorDocument.updatedAt, data: localEditorDocument.data };
+      const editorDocumentRevision = {
+        id: localEditorDocument.head,
+        documentId: localEditorDocument.id,
+        checksum: localEditorDocument.checksum,
+        createdAt: localEditorDocument.updatedAt,
+        data: localEditorDocument.data,
+      };
       await createLocalRevision(editorDocumentRevision);
     }
     if (isCloudHeadLocalRevision) {
-      const cloudDocument = userDocument.cloud!;
-      const { data: localRevision } = await getLocalRevision(cloudDocument.head);
+      const localRevision = await queryClient.query(localRevisionQueryOptions(cloudDocument.head)).catch(() => null);
       if (!localRevision) return enqueueSnackbar("Local Revision Not Found");
-      return updateLocalDocument({ id, partial: { head: cloudDocument.head, checksum: localRevision.checksum, updatedAt: cloudDocument.updatedAt, data: localRevision.data } });
+      return updateLocalDocument({
+        id,
+        partial: {
+          head: cloudDocument.head,
+          checksum: localRevision.checksum,
+          updatedAt: cloudDocument.updatedAt,
+          data: localRevision.data,
+        },
+      });
     }
-    const { data: cloudResponse } = await getCloudDocument(id);
+    const cloudResponse = await queryClient.query(cloudDocumentQueryOptions(id)).catch(() => null);
     if (!cloudResponse) return enqueueSnackbar("Cloud Document Not Found");
-    const { cloudDocument, ...editorDocument } = cloudResponse;
-    await createLocalRevision({ id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data });
+    const { cloudDocument: _cloudDoc, ...editorDocument } = cloudResponse;
+    await createLocalRevision({
+      id: editorDocument.head,
+      documentId: editorDocument.id,
+      checksum: editorDocument.checksum,
+      createdAt: editorDocument.updatedAt,
+      data: editorDocument.data,
+    });
     return updateLocalDocument({ id, partial: editorDocument });
   };
 

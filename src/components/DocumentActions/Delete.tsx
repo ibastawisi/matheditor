@@ -1,13 +1,13 @@
 "use client"
-import { useAppStore } from "@/store";
+import { useDeleteCloudDocument, useDeleteLocalDocument } from "@/queries";
 import { UserDocument } from "@/types";
 import { Delete, DeleteForever } from "@mui/icons-material";
 import { IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { alert } from "@/shared/alert";
 
 const DeleteDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'iconbutton', closeMenu?: () => void }> = ({ userDocument, variant = 'iconbutton', closeMenu }) => {
-  const deleteLocalDocument = useAppStore(state => state.deleteLocalDocument);
-  const deleteCloudDocument = useAppStore(state => state.deleteCloudDocument);
+  const { mutate: deleteLocalDocument } = useDeleteLocalDocument();
+  const { mutate: deleteCloudDocument } = useDeleteCloudDocument();
   const localDocument = userDocument.local;
   const cloudDocument = userDocument.cloud;
   const isLocal = !!localDocument;

@@ -1,8 +1,20 @@
 "use client"
 import { Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import SplashScreen from "../SplashScreen";
 import { Collaborator, CollabSession, CollabStatus, EditorDocument } from '@/types';
-import { useAppStore, useAppStoreApi } from '@/store';
+import { useAppStore } from '@/store';
+import {
+  cloudDocumentQueryOptions,
+  getCachedUserDocument,
+  localDocumentQueryOptions,
+  localRevisionQueryOptions,
+  toAppError,
+  useCollabSession,
+  useCreateLocalDocument,
+  useCreateLocalRevision,
+  useUpdateLocalDocument,
+} from '@/queries';
 import { usePathname } from "next/navigation";
 import type { LexicalEditor } from "lexical";
 import { v4 as uuidv4 } from 'uuid';
@@ -27,14 +39,11 @@ const DocumentEditor: React.FC = () => {
   /** The live session, null when the document is edited on this device only, undefined until that is known */
   const [session, setSession] = useState<CollabSession | null>();
   const [error, setError] = useState<{ title: string, subtitle?: string }>();
-  const storeApi = useAppStoreApi();
-  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
-  const getLocalDocument = useAppStore(state => state.getLocalDocument);
-  const getCloudDocument = useAppStore(state => state.getCloudDocument);
-  const createLocalDocument = useAppStore(state => state.createLocalDocument);
-  const getLocalRevision = useAppStore(state => state.getLocalRevision);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
-  const getCollabSession = useAppStore(state => state.getCollabSession);
+  const queryClient = useQueryClient();
+  const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
+  const { mutateAsync: createLocalDocument } = useCreateLocalDocument();
+  const { mutateAsync: createLocalRevision } = useCreateLocalRevision();
+  const { mutateAsync: requestCollabSession } = useCollabSession();
   const setDiff = useAppStore(state => state.setDiff);
   const setLive = useAppStore(state => state.setLive);
   const pathname = usePathname();
@@ -69,13 +78,13 @@ const DocumentEditor: React.FC = () => {
   const keepOfflineChanges = useCallback(async (copy: EditorDocument, liveChecksum: string) => {
     const copyChecksum = copy.checksum ?? await computeChecksum(copy.data);
     if (copyChecksum === liveChecksum) return;
-    const userDoc = storeApi.getState().documents.find((d) => d.id === copy.id);
+    const userDoc = getCachedUserDocument(queryClient, copy.id);
     const knownRevisions = [
       ...(userDoc?.cloud?.revisions ?? []),
       ...(userDoc?.local?.revisions ?? []),
     ];
     if (findMatchingRevision(knownRevisions, copy.head, copyChecksum)) return;
-    const { data: revision } = await getLocalRevision(copy.head);
+    const revision = await queryClient.query(localRevisionQueryOptions(copy.head)).catch(() => null);
     if (revision) return;
     await createLocalRevision({
       id: copy.head,
@@ -87,7 +96,7 @@ const DocumentEditor: React.FC = () => {
     enqueueSnackbar("Your offline changes were kept as a revision", {
       description: "This document was changed in its live session, open the document info to compare them",
     });
-  }, [createLocalRevision, getLocalRevision]);
+  }, [createLocalRevision, queryClient]);
 
   const flushChanges = useCallback(async () => {
     if (saveTimerRef.current) {
@@ -112,7 +121,7 @@ const DocumentEditor: React.FC = () => {
       void keepOfflineChanges(copy, nextChecksum);
     }
 
-    const userDoc = storeApi.getState().documents.find((d) => d.id === doc.id);
+    const userDoc = getCachedUserDocument(queryClient, doc.id);
     const currentChecksum = userDoc?.local?.checksum ?? lastChecksumRef.current;
     if (currentChecksum && nextChecksum === currentChecksum) {
       lastChecksumRef.current = nextChecksum;
@@ -130,8 +139,8 @@ const DocumentEditor: React.FC = () => {
       : { data, checksum: nextChecksum, head: uuidv4(), updatedAt: new Date().toISOString() };
 
     lastChecksumRef.current = nextChecksum;
-    await updateLocalDocument({ id: doc.id, partial });
-  }, [keepOfflineChanges, updateLocalDocument]);
+    await updateLocalDocument({ id: doc.id, partial }).catch(() => {});
+  }, [keepOfflineChanges, queryClient, updateLocalDocument]);
 
   const scheduleSave = useCallback(() => {
     const now = Date.now();
@@ -172,55 +181,68 @@ const DocumentEditor: React.FC = () => {
     // nothing was shown yet, so the editor can start over from this device's copy
     if (!synced.current) setSession(null);
     else setLive({ status: "disconnected" });
-  }
+  };
 
   useEffect(() => {
+    let cancelled = false;
     const loadDocument = async (id: string) => {
       void import('../Editor');
-      let { data: editorDocument } = await getLocalDocument(id);
+      let editorDocument = await queryClient.query(localDocumentQueryOptions(id)).catch(() => null);
+      if (cancelled) return;
       if (editorDocument) {
         offlineCopy.current = editorDocument;
       } else {
-        const { data: cloudResponse, error } = await getCloudDocument(id);
-        if (!cloudResponse) return setError(error);
-        const { cloudDocument, ...cloudEditorDocument } = cloudResponse;
-        editorDocument = cloudEditorDocument;
-        createLocalDocument(editorDocument);
-        const editorDocumentRevision = {
-          id: editorDocument.head,
-          documentId: editorDocument.id,
-          checksum: editorDocument.checksum,
-          createdAt: editorDocument.updatedAt,
-          data: editorDocument.data,
-        };
-        createLocalRevision(editorDocumentRevision);
+        try {
+          const cloudResponse = await queryClient.query(cloudDocumentQueryOptions(id));
+          if (cancelled) return;
+          const { cloudDocument: _cloudDoc, ...cloudEditorDocument } = cloudResponse;
+          editorDocument = cloudEditorDocument;
+          const editorDocumentRevision = {
+            id: editorDocument.head,
+            documentId: editorDocument.id,
+            checksum: editorDocument.checksum,
+            createdAt: editorDocument.updatedAt,
+            data: editorDocument.data,
+          };
+          await createLocalDocument({ ...editorDocument, revisions: [editorDocumentRevision] }).catch(() => {});
+        } catch (err) {
+          if (!cancelled) setError(toAppError(err));
+          return;
+        }
       }
       lastChecksumRef.current = editorDocument.checksum ?? await computeChecksum(editorDocument.data);
+      if (cancelled) return;
       // the live editor's code loads while the session is requested
       if (navigator.onLine) void import('@/editor/extensions/collab/plugin');
       // a copy with changes the cloud does not have can start a session that does not exist yet
-      const cloudDoc = storeApi.getState().documents.find((d) => d.id === editorDocument.id)?.cloud;
-      const localDoc = storeApi.getState().documents.find((d) => d.id === editorDocument.id)?.local;
+      const cachedDoc = getCachedUserDocument(queryClient, editorDocument.id);
+      const cloudDoc = cachedDoc?.cloud;
+      const localDoc = cachedDoc?.local;
       const copy = offlineCopy.current && (!cloudDoc || !isDocumentUpToDate(localDoc ?? { ...editorDocument, revisions: [] }, cloudDoc))
         ? editorDocument
         : undefined;
       // documents the user cannot edit in the cloud, or that are not there, are edited on this device only
-      const { data: liveSession } = navigator.onLine ? await getCollabSession(editorDocument.id, copy) : {};
+      const liveSession = navigator.onLine
+        ? await requestCollabSession({ id: editorDocument.id, copy })
+        : null;
+      if (cancelled) return;
       if (liveSession?.seededFromCopy) {
         offlineCopy.current = null;
       }
       if (liveSession) {
         const { generateDocumentHtml, serializeDocumentHtml } = await import("@/editor/utils/generateDocumentHtml");
+        if (cancelled) return;
         setPlaceholderHtml(serializeDocumentHtml(generateDocumentHtml(editorDocument.data)));
       }
       setSession(liveSession ?? null);
       setDocument(editorDocument);
-    }
+    };
     id ? loadDocument(id) : setError({ title: "Document Not Found" });
     return () => {
+      cancelled = true;
       setDiff({ open: false });
       setLive(null);
-    }
+    };
   }, []);
 
   useEffect(() => {
@@ -240,7 +262,7 @@ const DocumentEditor: React.FC = () => {
   const live = document && session ? {
     documentId: document.id,
     session,
-    refreshToken: async () => (await getCollabSession(document.id)).data?.token ?? null,
+    refreshToken: async () => (await requestCollabSession({ id: document.id }))?.token ?? null,
     onStatus: (status: CollabStatus) => {
       // once joined, retrying to connect is being offline
       setLive({ status: synced.current && status === "connecting" ? "disconnected" : status });

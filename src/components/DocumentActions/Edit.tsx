@@ -1,13 +1,17 @@
 "use client"
-import { useAppStore } from "@/store";
-import { UserDocument, CheckHandleResponse, DocumentUpdateInput, User } from "@/types";
-import { CloudOff, Settings } from "@mui/icons-material";
-import { IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button, FormControlLabel, Checkbox, FormHelperText, useMediaQuery, ListItemIcon, ListItemText, MenuItem, TextField, Box, Typography } from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+import {
+  sanitizeHandle,
+  useHandleValidation,
+  useSession,
+  useUpdateCloudDocument,
+  useUpdateLocalDocument,
+} from "@/queries";
+import { UserDocument, DocumentUpdateInput, User } from "@/types";
+import { Settings } from "@mui/icons-material";
+import { IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button, FormControlLabel, Checkbox, FormHelperText, useMediaQuery, ListItemIcon, ListItemText, MenuItem, TextField, Box } from "@mui/material";
+import { useEffect, useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import useFixedBodyScroll from "@/hooks/useFixedBodyScroll";
-import { validate } from "uuid";
-import { debounce } from '@mui/material/utils';
 import UploadDocument from "./Upload";
 import UsersAutocomplete from "../User/UsersAutocomplete";
 import useOnlineStatus from "@/hooks/useOnlineStatus";
@@ -19,9 +23,9 @@ import { enqueueSnackbar } from 'notistack';
  * plain panel with its own save button.
  */
 export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 'dialog' | 'panel', onClose?: () => void }> = ({ userDocument, variant = 'panel', onClose }) => {
-  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
-  const updateCloudDocument = useAppStore(state => state.updateCloudDocument);
-  const user = useAppStore(state => state.user);
+  const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
+  const { mutateAsync: updateCloudDocument } = useUpdateCloudDocument();
+  const { user } = useSession();
   const isOnline = useOnlineStatus();
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
@@ -31,7 +35,7 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
   const isPublished = isCloud && cloudDocument.published;
   const isCollab = isCloud && cloudDocument.collab;
   const isPrivate = isCloud && cloudDocument.private;
-  const isAuthor = isCloud ? cloudDocument.author.id === user?.id : true
+  const isAuthor = isCloud ? cloudDocument.author.id === user?.id : true;
   const id = userDocument.id;
   const name = cloudDocument?.name ?? localDocument?.name ?? "Untitled Document";
   const handle = cloudDocument?.handle ?? localDocument?.handle ?? null;
@@ -44,9 +48,12 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
     collab: isCollab,
   });
 
-  const [validating, setValidating] = useState(false);
-  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
-  const hasErrors = Object.keys(validationErrors).length > 0;
+  const { validating, error: handleError, hasError } = useHandleValidation({
+    type: "document",
+    value: input.handle || "",
+    currentHandle: handle,
+    enabled: isOnline,
+  });
 
   useEffect(() => {
     setInput({
@@ -57,47 +64,21 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
       published: isPublished,
       collab: isCollab,
     });
-    setValidating(false);
-    setValidationErrors({});
   }, [userDocument]);
 
   const updateInput = (partial: Partial<DocumentUpdateInput>) => {
     setInput(input => ({ ...input, ...partial }));
-  }
+  };
 
   const updateCoauthors = (users: (User | string)[]) => {
     const coauthors = users.map(u => typeof u === "string" ? u : u.email);
     updateInput({ coauthors });
-  }
-
-  const updateHandle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value.trim().toLowerCase().replace(/[^A-Za-z0-9]/g, "-");
-    updateInput({ handle: value });
-    if (!value || value === handle) return setValidationErrors({});
-    if (value.length < 3) {
-      return setValidationErrors({ handle: "Handle is too short: Handle must be at least 3 characters long" });
-    }
-    if (!/^[a-zA-Z0-9-]+$/.test(value)) {
-      return setValidationErrors({ handle: "Invalid Handle: Handle must only contain letters, numbers, and hyphens" });
-    }
-    if (validate(value)) {
-      return setValidationErrors({ handle: "Invalid Handle: Handle must not be a UUID" });
-    }
-    setValidating(true);
-    checkHandle(value);
   };
 
-  const checkHandle = useCallback(debounce(async (handle: string) => {
-    try {
-      const response = await fetch(`/api/documents/check?handle=${handle}`);
-      const { error } = await response.json() as CheckHandleResponse;
-      if (error) setValidationErrors({ handle: `${error.title}: ${error.subtitle}` });
-      else setValidationErrors({});
-    } catch (error) {
-      setValidationErrors({ handle: `Something went wrong: Please try again later` });
-    }
-    setValidating(false);
-  }, 500), []);
+  const updateHandle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = sanitizeHandle(event.target.value);
+    updateInput({ handle: value });
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,11 +105,18 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
     }
     if (Object.keys(partial).length === 0) return;
     if (isLocal) {
-      const { error } = await updateLocalDocument({ id, partial });
-      if (error) enqueueSnackbar("Error Updating Document", { description: "An error occurred while updating local document" });
+      try {
+        await updateLocalDocument({ id, partial });
+      } catch {
+        enqueueSnackbar("Error Updating Document", { description: "An error occurred while updating local document" });
+      }
     }
     if (isUploaded || isCloud) {
-      await updateCloudDocument({ id, partial });
+      try {
+        await updateCloudDocument({ id, partial });
+      } catch {
+        // Error toast is handled by useUpdateCloudDocument
+      }
     }
   };
 
@@ -144,10 +132,10 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
       disabled={!isOnline}
       value={input.handle || ""}
       onChange={updateHandle}
-      error={!validating && !!validationErrors.handle}
+      error={!validating && Boolean(handleError)}
       helperText={
         validating ? "Validating..."
-          : validationErrors.handle ? validationErrors.handle
+          : handleError ? handleError
             : input.handle ? `https://matheditor.me/view/${input.handle}`
               : "This will be used in the URL of your document"
       }
@@ -188,7 +176,7 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
       <DialogContent sx={helperTextSx}>{fields}</DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button type='submit' disabled={validating || hasErrors}>Save</Button>
+        <Button type='submit' disabled={validating || hasError}>Save</Button>
       </DialogActions>
     </Box>
   );
@@ -196,7 +184,7 @@ export const EditDocumentForm: React.FC<{ userDocument: UserDocument, variant?: 
   return (
     <Box component="form" {...formProps} sx={helperTextSx}>
       {fields}
-      <Button type='submit' variant="contained" fullWidth disabled={validating || hasErrors} sx={{ mt: 2 }}>Save</Button>
+      <Button type='submit' variant="contained" fullWidth disabled={validating || hasError} sx={{ mt: 2 }}>Save</Button>
     </Box>
   );
 }

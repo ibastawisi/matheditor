@@ -1,14 +1,13 @@
 "use client"
-import { useAppStore } from '@/store';
+import { useCloudStorageUsage, useLocalStorageUsage, useSession } from '@/queries';
 import UserCard from "./User/UserCard";
 import Grid from '@mui/material/Grid';
 import { Box, CircularProgress, Paper, Typography } from "@mui/material";
-import { useEffect, useState } from 'react';
 import { PieChart } from '@mui/x-charts/PieChart';
 import { Cloud, Login, Storage } from '@mui/icons-material';
 
 const Dashboard: React.FC = () => {
-  const user = useAppStore(state => state.user);
+  const { user } = useSession();
 
   return (
     <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, py: 2 }}>
@@ -20,77 +19,47 @@ const Dashboard: React.FC = () => {
 
 export default Dashboard;
 
-type storageUsage = {
-  loading: boolean;
-  usage: number;
-  details: {
-    value: number;
-    label?: string;
-    color?: string;
-  }[];
-};
-
 const StorageChart: React.FC = () => {
-  const getLocalStorageUsage = useAppStore(state => state.getLocalStorageUsage);
-  const getCloudStorageUsage = useAppStore(state => state.getCloudStorageUsage);
-  const user = useAppStore(state => state.user);
-  const initialized = useAppStore(state => state.initialized);
+  const { user, isReady: sessionReady } = useSession();
+  const localQuery = useLocalStorageUsage();
+  const cloudQuery = useCloudStorageUsage(Boolean(user));
 
-  const [localStorageUsage, setLocalStorageUsage] = useState<storageUsage>({ loading: true, usage: 0, details: [] });
-  const [cloudStorageUsage, setCloudStorageUsage] = useState<storageUsage>({ loading: true, usage: 0, details: [] });
-  const isCloudStorageLoading = cloudStorageUsage.loading || (!initialized && !cloudStorageUsage.usage);
-
-  useEffect(() => {
-    getLocalStorageUsage().then(({ data: localStorageUsage }) => {
-      if (localStorageUsage) {
-        const localUsage = localStorageUsage.reduce((acc, document) => acc + document.size, 0) / 1024 / 1024;
-        const localUsageDetails = localStorageUsage.map(document => {
-          return { value: document.size / 1024 / 1024, label: document.name };
-        });
-        setLocalStorageUsage({ loading: false, usage: localUsage, details: localUsageDetails });
-      }
-    });
-    getCloudStorageUsage().then(({ data: cloudStorageUsage }) => {
-      if (cloudStorageUsage) {
-        const cloudUsage = cloudStorageUsage.reduce((acc, document) => acc + document.size, 0) / 1024 / 1024;
-        const cloudUsageDetails = cloudStorageUsage.map(document => {
-          return { value: (document.size ?? 0) / 1024 / 1024, label: document.name };
-        });
-        setCloudStorageUsage({ loading: false, usage: cloudUsage, details: cloudUsageDetails });
-      }
-    });
-  }, []);
+  const localUsage = localQuery.data?.usage ?? 0;
+  const localDetails = localQuery.data?.details ?? [];
+  const cloudUsage = cloudQuery.data?.usage ?? 0;
+  const cloudDetails = cloudQuery.data?.details ?? [];
+  const isCloudLoading = !sessionReady || (Boolean(user) && cloudQuery.isPending && !cloudQuery.isPaused);
 
   return (
     <Grid container spacing={2}>
       <Grid size={{ xs: 12, sm: 6 }}>
         <Paper sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', p: 2 }}>
           <Typography variant='overline' gutterBottom sx={{ alignSelf: 'start', userSelect: 'none' }}>Local Storage</Typography>
-          {localStorageUsage.loading && (
+          {localQuery.isPending && (
             <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: 300, gap: 2 }}>
               <CircularProgress disableShrink />
             </Box>
           )}
-          {!localStorageUsage.loading && !localStorageUsage.usage && (
+          {!localQuery.isPending && !localUsage && (
             <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: 300, gap: 2 }}>
               <Storage sx={{ width: 64, height: 64, fontSize: 64 }} />
               <Typography variant="overline" component="p" sx={{ userSelect: 'none' }}>Local storage is empty</Typography>
             </Box>
           )}
-          {!!localStorageUsage.usage && <PieChart
+          {!!localUsage && <PieChart
             series={[
               {
                 innerRadius: 0,
                 outerRadius: 80,
                 cx: 125,
-                data: [{ id: 'local', label: 'Local', value: localStorageUsage.usage, color: '#72CCFF' }],
+                data: [{ id: 'local', label: 'Local', value: localUsage, color: '#72CCFF' }],
                 valueFormatter: item => `${(item.value).toFixed(2)} MB`,
               },
               {
                 innerRadius: 100,
                 outerRadius: 120,
                 cx: 125,
-                data: localStorageUsage.details,
+                data: localDetails,
                 valueFormatter: item => `${(item.value).toFixed(2)} MB`,
               },
             ]}
@@ -104,37 +73,37 @@ const StorageChart: React.FC = () => {
       <Grid size={{ xs: 12, sm: 6 }}>
         <Paper sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', p: 2 }}>
           <Typography variant='overline' gutterBottom sx={{ alignSelf: 'start', userSelect: 'none' }}>Cloud Storage</Typography>
-          {isCloudStorageLoading && (
+          {isCloudLoading && (
             <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: 300, gap: 2 }}>
               <CircularProgress disableShrink />
             </Box>
           )}
-          {initialized && !user && !cloudStorageUsage.loading && (
+          {sessionReady && !user && (
             <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: 300, gap: 2 }}>
               <Login sx={{ width: 64, height: 64, fontSize: 64 }} />
               <Typography variant="overline" component="p" sx={{ userSelect: 'none' }}>Please login to use cloud storage</Typography>
             </Box>
           )}
-          {user && !isCloudStorageLoading && !cloudStorageUsage.usage && (
+          {user && !isCloudLoading && !cloudUsage && (
             <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: 300, gap: 2 }}>
               <Cloud sx={{ width: 64, height: 64, fontSize: 64 }} />
               <Typography variant="overline" component="p" sx={{ userSelect: 'none' }}>Cloud storage is empty</Typography>
             </Box>
           )}
-          {!!cloudStorageUsage.usage && <PieChart
+          {!!cloudUsage && <PieChart
             series={[
               {
                 innerRadius: 0,
                 outerRadius: 80,
                 cx: 125,
-                data: [{ id: 'cloud', label: 'Cloud', value: cloudStorageUsage.usage, color: '#FFBB28' }],
+                data: [{ id: 'cloud', label: 'Cloud', value: cloudUsage, color: '#FFBB28' }],
                 valueFormatter: item => `${(item.value).toFixed(2)} MB`,
               },
               {
                 innerRadius: 100,
                 outerRadius: 120,
                 cx: 125,
-                data: cloudStorageUsage.details,
+                data: cloudDetails,
                 valueFormatter: item => `${(item.value).toFixed(2)} MB`,
               },
             ]}

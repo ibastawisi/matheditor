@@ -1,5 +1,12 @@
 "use client"
-import { useAppStore } from "@/store";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  localDocumentQueryOptions,
+  useCreateCloudDocument,
+  useCreateLocalRevision,
+  useSession,
+  useUpdateCloudDocument,
+} from "@/queries";
 import { UserDocument } from "@/types";
 import { CloudSync, CloudUpload } from "@mui/icons-material";
 import { Button, IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
@@ -9,11 +16,11 @@ import { signIn } from 'next-auth/react';
 import { findMatchingRevision, isDocumentUpToDate } from '@/shared/checksum';
 
 const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'button' | 'iconbutton', closeMenu?: () => void, sx?: SxProps<Theme> | undefined }> = ({ userDocument, variant = 'iconbutton', closeMenu, sx }) => {
-  const getLocalDocument = useAppStore(state => state.getLocalDocument);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
-  const createCloudDocument = useAppStore(state => state.createCloudDocument);
-  const updateCloudDocument = useAppStore(state => state.updateCloudDocument);
-  const user = useAppStore(state => state.user);
+  const queryClient = useQueryClient();
+  const { mutateAsync: createLocalRevision } = useCreateLocalRevision();
+  const { mutateAsync: createCloudDocument } = useCreateCloudDocument();
+  const { mutateAsync: updateCloudDocument } = useUpdateCloudDocument();
+  const { user } = useSession();
   const login = () => signIn("google", undefined, { prompt: "select_account" });
   const localDocument = userDocument?.local;
   const cloudDocument = userDocument?.cloud;
@@ -33,13 +40,19 @@ const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem
       description: "Please sign in to save your revision to the cloud",
       action: <Button color="secondary" size="small" onClick={login}>Login</Button>,
     });
-    const { data: editorDocument } = await getLocalDocument(id);
+    const editorDocument = await queryClient.query(localDocumentQueryOptions(id)).catch(() => null);
     if (!editorDocument) return enqueueSnackbar("Document Not Found");
     if (!isHeadLocalRevision) {
-      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data };
+      const editorDocumentRevision = {
+        id: editorDocument.head,
+        documentId: editorDocument.id,
+        checksum: editorDocument.checksum,
+        createdAt: editorDocument.updatedAt,
+        data: editorDocument.data,
+      };
       await createLocalRevision(editorDocumentRevision);
     }
-    return createCloudDocument(editorDocument);
+    return createCloudDocument(editorDocument).catch(() => {});
   };
 
   const handleUpdate = async () => {
@@ -50,15 +63,24 @@ const UploadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem
     });
     if (isUpToDate) return enqueueSnackbar("Document is already Up to Date");
     if (matchingCloudRevision) {
-      return updateCloudDocument({ id, partial: { head: matchingCloudRevision.id, updatedAt: matchingCloudRevision.createdAt } });
+      return updateCloudDocument({
+        id,
+        partial: { head: matchingCloudRevision.id, updatedAt: matchingCloudRevision.createdAt },
+      }).catch(() => {});
     }
-    const { data: editorDocument } = await getLocalDocument(id);
+    const editorDocument = await queryClient.query(localDocumentQueryOptions(id)).catch(() => null);
     if (!editorDocument) return enqueueSnackbar("Document Not Found");
     if (!isHeadLocalRevision) {
-      const editorDocumentRevision = { id: editorDocument.head, documentId: editorDocument.id, checksum: editorDocument.checksum, createdAt: editorDocument.updatedAt, data: editorDocument.data };
+      const editorDocumentRevision = {
+        id: editorDocument.head,
+        documentId: editorDocument.id,
+        checksum: editorDocument.checksum,
+        createdAt: editorDocument.updatedAt,
+        data: editorDocument.data,
+      };
       await createLocalRevision(editorDocumentRevision);
     }
-    return updateCloudDocument({ id, partial: editorDocument });
+    return updateCloudDocument({ id, partial: editorDocument }).catch(() => {});
   };
 
   if (variant === 'menuitem') return (

@@ -1,56 +1,44 @@
 "use client";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Avatar, Button, ListItemAvatar, ListItemText, Menu, MenuItem, Typography } from "@mui/material";
 import { Login } from "@mui/icons-material";
 import { enqueueSnackbar } from "notistack";
-
-interface DevUser {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-}
+import { devUsersQueryOptions, useDevLogin, type DevUser } from "@/queries";
 
 const DevLoginButton: React.FC = () => {
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const { mutateAsync: devLogin, isPending: isLoggingIn } = useDevLogin();
+  const [fetchingUsers, setFetchingUsers] = useState(false);
   const [users, setUsers] = useState<DevUser[]>([]);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const loading = fetchingUsers || isLoggingIn;
 
   const signInAs = async (email?: string) => {
     setAnchorEl(null);
-    setLoading(true);
     try {
-      const response = await fetch("/api/auth/dev", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(email ? { email } : {}),
-      });
-      if (!response.ok) throw new Error("Dev login failed");
+      await devLogin(email);
       window.location.reload();
     } catch {
       enqueueSnackbar("Dev login failed");
-      setLoading(false);
     }
   };
 
   const handleClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
-    setLoading(true);
+    setFetchingUsers(true);
     try {
-      const response = await fetch("/api/auth/dev");
-      if (!response.ok) throw new Error("Failed to load users");
-      const data = (await response.json()) as { users?: DevUser[] };
-      const list = data.users ?? [];
+      const list = await queryClient.query(devUsersQueryOptions());
       if (list.length <= 1) {
         await signInAs(list[0]?.email);
         return;
       }
       setUsers(list);
       setAnchorEl(button);
-      setLoading(false);
     } catch {
       enqueueSnackbar("Dev login failed");
-      setLoading(false);
+    } finally {
+      setFetchingUsers(false);
     }
   };
 

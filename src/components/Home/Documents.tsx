@@ -2,6 +2,14 @@
 import { useRouter } from 'next/navigation';
 import RouterLink from 'next/link'
 import { useAppStore } from '@/store';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  queryKeys,
+  useCreateLocalDocument,
+  useDocuments,
+  useSession,
+  useUpdateLocalDocument,
+} from '@/queries';
 import DocumentCard from "../DocumentCard";
 import { memo, Suspense, useEffect } from "react";
 import { BackupDocument, User, UserDocument } from '@/types';
@@ -20,13 +28,13 @@ import { useHydration } from '@/hooks/useHydration';
 import { enqueueSnackbar } from 'notistack';
 
 const Documents: React.FC<{ staticDocuments: UserDocument[] }> = ({ staticDocuments }) => {
-  const user = useAppStore(state => state.user);
-  const updateLocalDocument = useAppStore(state => state.updateLocalDocument);
-  const createLocalDocument = useAppStore(state => state.createLocalDocument);
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const { documents, isInitialized: initialized } = useDocuments();
+  const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
+  const { mutateAsync: createLocalDocument } = useCreateLocalDocument();
   const router = useRouter();
   const navigate = (path: string) => router.push(path);
-  const initialized = useAppStore(state => state.initialized);
-  const documents = useAppStore(state => state.documents);
 
   useEffect(() => {
     if ("launchQueue" in window && "LaunchParams" in window) {
@@ -83,19 +91,22 @@ const Documents: React.FC<{ staticDocuments: UserDocument[] }> = ({ staticDocume
         ...revisions
       ];
     }
-    if (documents.find(d => d.id === document.id && d.local)) {
+    const localDocs = queryClient.getQueryData<{ id: string }[]>(queryKeys.documents.local()) ?? [];
+    if (localDocs.some(d => d.id === document.id)) {
       const confirmed = await alert({
         title: `Document already exists`,
         description: `Do you want to overwrite ${document.name}?`,
         confirmText: "Overwrite",
       });
       if (confirmed) {
-        updateLocalDocument({ id: document.id, partial: document }).then(() => { if (shouldNavigate) navigate(`/edit/${document.id}`) });
+        updateLocalDocument({ id: document.id, partial: document })
+          .then(() => { if (shouldNavigate) navigate(`/edit/${document.id}`); })
+          .catch(() => {});
       }
     } else {
-      createLocalDocument(document).then(() => {
-        shouldNavigate && navigate(`/edit/${document.id}`);
-      });
+      createLocalDocument(document)
+        .then(() => { shouldNavigate && navigate(`/edit/${document.id}`); })
+        .catch(() => {});
     }
   }
 

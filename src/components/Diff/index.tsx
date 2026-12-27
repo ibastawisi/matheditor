@@ -1,7 +1,15 @@
 "use client"
 import HtmlDiff from './Diff';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppStore } from '@/store';
+import {
+  announceError,
+  cloudRevisionQueryOptions,
+  localRevisionQueryOptions,
+  queryKeys,
+  useCreateLocalRevision,
+} from '@/queries';
 import { generateDocumentHtml, serializeDocumentHtml, type DocumentHtml } from '@/editor/utils/generateDocumentHtml';
 import { addSignedUrls } from '@/editor/utils/addSignedUrls';
 import StaticPages from '@/editor/extensions/pages/static';
@@ -27,42 +35,58 @@ const diffDocumentHtml = (oldDocument: DocumentHtml, newDocument: DocumentHtml):
 }
 
 const DiffView = () => {
-  const getLocalRevision = useAppStore(state => state.getLocalRevision);
-  const getCloudRevision = useAppStore(state => state.getCloudRevision);
-  const createLocalRevision = useAppStore(state => state.createLocalRevision);
+  const queryClient = useQueryClient();
+  const { mutate: createLocalRevision } = useCreateLocalRevision();
   const diff = useAppStore(state => state.diff);
-  const [html, setHtml] = useState<string>('');
 
-  const getEditorDocumentRevision = async (revisionId: string) => {
-    const { data: localRevision } = await getLocalRevision(revisionId);
-    if (localRevision) return localRevision;
-    const { data: cloudRevision } = await getCloudRevision(revisionId);
-    if (!cloudRevision) return;
-    createLocalRevision(cloudRevision);
-    return cloudRevision;
-  }
+  const oldRevisionId = diff.old;
+  const newRevisionId = diff.new;
+  const enabled = Boolean(diff.open && oldRevisionId && newRevisionId);
 
+  const { data: html, isFetching } = useQuery({
+    queryKey: queryKeys.revisions.diff(oldRevisionId ?? '', newRevisionId ?? ''),
+    enabled,
+    networkMode: 'always',
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async (): Promise<string> => {
+      const getEditorDocumentRevision = async (revisionId: string) => {
+        const localRevision = await queryClient.query({
+          ...localRevisionQueryOptions(revisionId),
+          staleTime: 'static',
+        });
+        if (localRevision) return localRevision;
+        try {
+          const cloudRevision = await queryClient.query({
+            ...cloudRevisionQueryOptions(revisionId),
+            staleTime: 'static',
+          });
+          createLocalRevision(cloudRevision);
+          return cloudRevision;
+        } catch (error) {
+          announceError(error);
+          return null;
+        }
+      };
 
-  useEffect(() => {
-    const diffRevisions = async () => {
-      const oldRevisionId = diff.old;
-      const newRevisionId = diff.new;
-      if (!oldRevisionId || !newRevisionId) return;
-      const oldRevision = await getEditorDocumentRevision(oldRevisionId);
-      if (!oldRevision) return;
+      const oldRevision = await getEditorDocumentRevision(oldRevisionId!);
+      if (!oldRevision) return '';
       await addSignedUrls(JSON.stringify(oldRevision.data));
       const oldDocument = generateDocumentHtml(oldRevision.data);
-      if (oldRevisionId === newRevisionId) return setHtml(serializeDocumentHtml(oldDocument));
-      const newRevision = await getEditorDocumentRevision(newRevisionId);
-      if (!newRevision) return;
+      if (oldRevisionId === newRevisionId) return serializeDocumentHtml(oldDocument);
+      const newRevision = await getEditorDocumentRevision(newRevisionId!);
+      if (!newRevision) return '';
       await addSignedUrls(JSON.stringify(newRevision.data));
       const newDocument = generateDocumentHtml(newRevision.data);
-      setHtml(serializeDocumentHtml(diffDocumentHtml(oldDocument, newDocument)));
-    }
-    NProgress.start();
-    diffRevisions().then(() => NProgress.done());
-    return () => { NProgress.done(); }
-  }, [diff]);
+      return serializeDocumentHtml(diffDocumentHtml(oldDocument, newDocument));
+    },
+  });
+
+  useEffect(() => {
+    if (isFetching) NProgress.start();
+    else NProgress.done();
+    return () => { NProgress.done(); };
+  }, [isFetching]);
 
   if (!diff.open) return null;
   if (!html) return null;

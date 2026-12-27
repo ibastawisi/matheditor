@@ -1,35 +1,44 @@
 "use client"
-import { useAppStore } from "@/store";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  cloudDocumentQueryOptions,
+  localDocumentQueryOptions,
+  localDocumentRevisionsQueryOptions,
+} from "@/queries";
 import { BackupDocument, UserDocument } from "@/types";
 import { Download } from "@mui/icons-material";
 import { Button, IconButton, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import { enqueueSnackbar } from 'notistack';
 
 const DownloadDocument: React.FC<{ userDocument: UserDocument, variant?: 'menuitem' | 'button' | 'iconbutton', closeMenu?: () => void }> = ({ userDocument, variant = 'iconbutton', closeMenu }) => {
-  const getLocalDocument = useAppStore(state => state.getLocalDocument);
-  const getCloudDocument = useAppStore(state => state.getCloudDocument);
-  const getLocalDocumentRevisions = useAppStore(state => state.getLocalDocumentRevisions);
+  const queryClient = useQueryClient();
   const localDocument = userDocument?.local;
   const isLocal = !!localDocument;
   const id = userDocument.id;
 
   const getEditorDocument = async () => {
-    if (isLocal) {
-      const { data: editorDocument } = await getLocalDocument(id);
+    try {
+      if (isLocal) {
+        return await queryClient.query(localDocumentQueryOptions(id));
+      }
+      const cloudResponse = await queryClient.query(cloudDocumentQueryOptions(id));
+      const { cloudDocument: _cloudDocument, ...editorDocument } = cloudResponse;
       return editorDocument;
+    } catch {
+      return null;
     }
-    const { data: cloudResponse } = await getCloudDocument(id);
-    if (!cloudResponse) return;
-    const { cloudDocument, ...editorDocument } = cloudResponse;
-    return editorDocument;
   };
 
   const getBackupDocument = async () => {
     const editorDocument = await getEditorDocument();
     if (!editorDocument) return null;
     const backupDocument: BackupDocument = { ...editorDocument, revisions: [] };
-    const { data: revisions } = await getLocalDocumentRevisions(id);
-    if (revisions) backupDocument.revisions = revisions.filter(revision => revision.id !== editorDocument.head);
+    try {
+      const revisions = await queryClient.query(localDocumentRevisionsQueryOptions(id));
+      backupDocument.revisions = revisions.filter(revision => revision.id !== editorDocument.head);
+    } catch {
+      // ignore missing local revisions
+    }
     return backupDocument;
   };
 
