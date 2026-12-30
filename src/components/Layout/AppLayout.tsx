@@ -62,7 +62,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
             display: 'flex',
             flexDirection: 'column',
             mx: 'auto',
-            px: (theme) => `${theme.spacing(2)} !important`,
+            px: { sm: 2 },
             flex: '1 !important',
             position: 'relative',
           }}>

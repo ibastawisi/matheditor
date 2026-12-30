@@ -20,6 +20,7 @@ const ViewDocument: React.FC<{ cloudDocument: CloudDocument, user?: User, html: 
     <ViewDocumentInfo cloudDocument={cloudDocument} user={user} container={container} />
     <Box sx={{ py: 1, displayPrint: 'none' }} />
     <StaticPages html={html} containerRef={setContainer} />
+    <Box sx={{ py: 1, displayPrint: 'none' }} />
   </>
 }
 
