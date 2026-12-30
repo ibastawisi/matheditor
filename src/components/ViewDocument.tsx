@@ -18,7 +18,7 @@ const ViewDocument: React.FC<{ cloudDocument: CloudDocument, user?: User, html: 
   return <>
     {/* render before StaticPages so the SSR drawer skeleton is parsed before the document HTML streams */}
     <ViewDocumentInfo cloudDocument={cloudDocument} user={user} container={container} />
-    <Box sx={{ py: 1 }} />
+    <Box sx={{ py: 1, displayPrint: 'none' }} />
     <StaticPages html={html} containerRef={setContainer} />
   </>
 }

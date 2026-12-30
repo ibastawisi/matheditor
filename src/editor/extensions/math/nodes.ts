@@ -31,6 +31,28 @@ const styleState = createState("style", {
   parse: (v) => (typeof v === "string" ? v : ""),
 });
 
+const MATH_DELIMITERS: readonly [string, string][] = [
+  ["\\[", "\\]"],
+  ["\\(", "\\)"],
+  ["$$", "$$"],
+  ["$", "$"],
+  ["\\begin{math}", "\\end{math}"],
+  ["\\begin{displaymath}", "\\end{displaymath}"],
+  ["\\begin{equation}", "\\end{equation}"],
+  ["\\begin{equation*}", "\\end{equation*}"],
+];
+
+/** Mirrors `<math-field>.setValue()`, which strips outer math delimiters before parsing */
+function stripMathDelimiters(latex: string): string {
+  const trimmed = latex.trim();
+  for (const [open, close] of MATH_DELIMITERS) {
+    if (trimmed.length >= open.length + close.length && trimmed.startsWith(open) && trimmed.endsWith(close)) {
+      return trimmed.slice(open.length, trimmed.length - close.length);
+    }
+  }
+  return latex;
+}
+
 function $convertMathElement(domNode: HTMLElement): null | DOMConversionOutput {
   const value = valueState.parse(domNode.dataset.value);
   const id = idState.parse(domNode.id);
@@ -71,7 +93,7 @@ export class MathNode extends DecoratorTextNode {
     if (id) element.id = id;
     element.dataset.type = this.getType();
     element.dataset.value = this.getValue();
-    element.innerHTML = convertLatexToMarkup(this.getValue(), {
+    element.innerHTML = convertLatexToMarkup(stripMathDelimiters(this.getValue()), {
       registers: { arraystretch: 1.5 },
     });
     return { element };

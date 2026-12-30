@@ -93,7 +93,7 @@ const DiffView = () => {
 
   return (
     <>
-      <Box sx={{ py: 1 }} />
+      <Box sx={{ py: 1, displayPrint: 'none' }} />
       <StaticPages html={html} />
     </>
   );

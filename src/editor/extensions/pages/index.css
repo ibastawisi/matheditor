@@ -327,6 +327,9 @@
     margin: 0;
     box-shadow: none;
     overflow: clip;
+    /* screen page breaks are floats, which ignore orphans/widows; match them in print */
+    orphans: 1;
+    widows: 1;
   }
 
   .Pages__host>:is(.editor-input, .document-container) {

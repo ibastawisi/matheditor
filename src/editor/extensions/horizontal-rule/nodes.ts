@@ -7,6 +7,7 @@ import {
   DOMConversionOutput,
   DOMExportOutput,
   EditorConfig,
+  LexicalEditor,
   LexicalNode,
 } from "lexical";
 
@@ -29,8 +30,8 @@ export class HorizontalRuleNode extends DecoratorNode<JSX.Element> {
     });
   }
 
-  exportDOM(): DOMExportOutput {
-    return { element: document.createElement("hr") };
+  exportDOM(editor: LexicalEditor): DOMExportOutput {
+    return { element: this.createDOM(editor._config) };
   }
 
   createDOM(config: EditorConfig): HTMLElement {

@@ -22,7 +22,7 @@ const getRevisionHtml = async (id: string) => {
   }
 }
 
-const findRevisionHtml = unstable_cache(getRevisionHtml, [], { tags: ["html"], revalidate: 3600 });
+const findRevisionHtml = unstable_cache(getRevisionHtml, ["html-v2"], { tags: ["html"], revalidate: 3600 });
 
 const getRevisionThumbnail = async (id: string) => {
   try {
