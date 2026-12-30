@@ -80,22 +80,25 @@ class StaticPageSlots implements PagesLayoutSlotProvider {
 
 /**
  * Runs inline from the server HTML, before the page's JavaScript: until the
- * layout runs, each manual page break is stretched to the end of its page, so
- * that the page before it is drawn at its full height from the first paint.
- * The stretch is written to a stylesheet of its own, since the document HTML
- * must stay as the server sent it for hydration.
+ * layout runs, computes the viewport zoom, stretches each manual page break,
+ * pushes blocks that overflow a page boundary onto the next page, and sizes
+ * the host to whole pages, so that every page is drawn at its real height from
+ * the first paint. Everything is written to a stylesheet of its own, since the
+ * document HTML must stay as the server sent it for hydration.
  *
  * Serialized with `toString`, so it must not refer to anything outside itself.
  */
-function stretchStaticPageBreaks(styleId: string) {
+function layoutStaticPages(styleId: string) {
   const host = document.currentScript?.previousElementSibling;
   const root = host?.lastElementChild;
   if (!(host instanceof HTMLElement) || !(root instanceof HTMLElement)) return;
   const style = document.createElement("style");
   style.id = styleId;
   document.head.append(style);
-  const selector = `[data-static-pages="${CSS.escape(styleId)}"]>.document-container>`;
-  let fills: number[] = [];
+  const hostSelector = `[data-static-pages="${CSS.escape(styleId)}"]`;
+  const childSelector = `${hostSelector}>.document-container>`;
+  let oldFills = new Map<number, number>();
+  let oldPushes = new Map<number, number>();
   const update = () => {
     // the layout has taken over, see the `:not(:has(> .Pages__layer))` rules
     if (!host.isConnected || host.querySelector(":scope > .Pages__layer")) return stop();
@@ -103,29 +106,86 @@ function stretchStaticPageBreaks(styleId: string) {
     if (host.closest("[hidden]") || host.getClientRects().length === 0) return;
     const vars = getComputedStyle(host);
     const read = (name: string) => parseFloat(vars.getPropertyValue(name)) || 0;
-    const stride = read("--page-height") + read("--page-gap");
-    const contentBottom = read("--page-height") - read("--page-margin-bottom");
+    const pageWidth = read("--page-width");
+    const pageHeight = read("--page-height");
+    const marginTop = read("--page-margin-top");
+    const marginBottom = read("--page-margin-bottom");
+    const gap = read("--page-gap");
+    const contentHeight = read("--page-content-height") || Math.max(48, pageHeight - marginTop - marginBottom);
+    const stride = pageHeight + gap;
+    const contentBottom = pageHeight - marginBottom;
+    if (!(stride > 0)) return;
+    const currentZoom = read("--page-zoom") || 1;
+    let zoom = 1;
+    const viewport = host.parentElement;
+    if (viewport) {
+      const vs = getComputedStyle(viewport);
+      const pad = (parseFloat(vs.paddingLeft) || 0) + (parseFloat(vs.paddingRight) || 0);
+      const avail = viewport.clientWidth - pad - 2;
+      if (pageWidth > 0 && avail > 0) {
+        zoom = Math.min(1, Math.round((avail / pageWidth) * 1e6) / 1e6);
+      }
+    }
     const hostTop = host.getBoundingClientRect().top;
-    const next: number[] = [];
+    const nextFills = new Map<number, number>();
+    const nextPushes = new Map<number, number>();
     let rules = "";
-    // the fills in place moved every later break down: take them out, and
-    // put the new ones in
+    // the fills and pushes in place moved every later block down: take them
+    // out, and put the new ones in
     let oldShift = 0;
     let shift = 0;
+    let hasPrev = false;
+    let prevBottom = marginTop;
+    let lastBottom = marginTop;
     for (let i = 0; i < root.children.length; i++) {
       const el = root.children[i];
-      if (el.getAttribute("type") !== "page-break" || el.nextElementSibling === null) continue;
-      const top = el.getBoundingClientRect().top - hostTop - oldShift + shift;
-      let page = Math.floor(top / stride);
-      // a break below the end of a page's content lands on the next page
-      if (top > page * stride + contentBottom) page++;
-      const fill = Math.max(0, page * stride + contentBottom - top);
-      oldShift += fills[next.length] ?? 0;
-      shift += fill;
-      next.push(fill);
-      rules += `${selector}:nth-child(${i + 1}){--page-break-fill:${fill}px}`;
+      if (el.tagName === "TEMPLATE") continue;
+      if (el.getAttribute("type") === "page-break") {
+        if (el.nextElementSibling === null) continue;
+        const rect = el.getBoundingClientRect();
+        const top = (rect.top - hostTop) / currentZoom - oldShift + shift;
+        let page = Math.max(0, Math.floor(top / stride));
+        // a break below the end of a page's content lands on the next page
+        if (top > page * stride + contentBottom) page++;
+        const fill = Math.max(0, page * stride + contentBottom - top);
+        oldShift += oldFills.get(i) ?? 0;
+        shift += fill;
+        nextFills.set(i, fill);
+        rules += `${childSelector}:nth-child(${i + 1}){--page-break-fill:${fill}px}`;
+        const nextTop = (page + 1) * stride + marginTop;
+        prevBottom = nextTop;
+        lastBottom = Math.max(lastBottom, nextTop);
+        hasPrev = true;
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      const oldPush = oldPushes.get(i) ?? 0;
+      oldShift += oldPush;
+      if (rect.height === 0) continue;
+      let top = (rect.top - hostTop) / currentZoom - oldShift + shift;
+      const height = rect.height / currentZoom;
+      const page = Math.max(0, Math.floor(top / stride));
+      const pageBottom = page * stride + contentBottom;
+      if (hasPrev && top + height > pageBottom && height <= contentHeight) {
+        const nextTop = (page + 1) * stride + marginTop;
+        const push = nextTop - top;
+        if (push > 0) {
+          const collapsedGap = Math.max(0, top - prevBottom);
+          shift += push;
+          top = nextTop;
+          nextPushes.set(i, push);
+          rules += `${childSelector}:nth-child(${i + 1}){margin-top:${collapsedGap + push}px!important}`;
+        }
+      }
+      prevBottom = top + height;
+      lastBottom = Math.max(lastBottom, prevBottom);
+      hasPrev = true;
     }
-    fills = next;
+    const pageCount = Math.max(1, Math.floor((lastBottom - 0.5) / stride) + 1);
+    const minHeight = pageCount * pageHeight + (pageCount - 1) * gap;
+    rules = `${hostSelector}{--page-zoom:${zoom};--page-min-height:${minHeight}px}` + rules;
+    oldFills = nextFills;
+    oldPushes = nextPushes;
     if (style.textContent !== rules) style.textContent = rules;
   };
   // React reveals a streamed boundary in an animation frame, and mutation
@@ -227,7 +287,7 @@ export function StaticPages({ html, containerRef }: {
       </div>
       {hydrating && (
         <script
-          dangerouslySetInnerHTML={{ __html: `(${stretchStaticPageBreaks})(${JSON.stringify(styleId)})` }}
+          dangerouslySetInnerHTML={{ __html: `(${layoutStaticPages})(${JSON.stringify(styleId)})` }}
         />
       )}
     </>

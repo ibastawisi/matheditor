@@ -194,11 +194,32 @@
   box-sizing: border-box;
 }
 
-/* Static pages before the layout runs, as the server renders them: one page
-   frame with its margins */
+/* Static pages before the layout runs, as the server renders them: page
+   frames with their margins and inter-page gaps */
 .Pages__host:not(:has(> .Pages__layer)) {
+  min-height: var(--page-min-height, var(--page-height));
   padding-top: var(--page-margin-top);
   padding-bottom: var(--page-margin-bottom);
+}
+
+/* Draws the inter-page gaps (and masks the host's 1px side shadow across each
+   gap) before PagesLayout inserts .Pages__layer */
+.Pages__host:not(:has(> .Pages__layer))::before {
+  content: '';
+  position: absolute;
+  inset: 0 -1px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent var(--page-height),
+    var(--page-border) var(--page-height),
+    var(--page-border) calc(var(--page-height) + 1px),
+    var(--mui-palette-background-default, #eee) calc(var(--page-height) + 1px),
+    var(--mui-palette-background-default, #eee) calc(var(--page-height) + var(--page-gap) - 1px),
+    var(--page-border) calc(var(--page-height) + var(--page-gap) - 1px),
+    var(--page-border) calc(var(--page-height) + var(--page-gap))
+  );
 }
 
 /* A manual page break already ends a page and starts the next there, so the
@@ -341,6 +362,10 @@
   .Pages__gap {
     border: 0;
     background: transparent;
+  }
+
+  .Pages__host:not(:has(> .Pages__layer))::before {
+    display: none;
   }
 
   .Pages__slot--live {
