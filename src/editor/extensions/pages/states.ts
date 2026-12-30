@@ -72,8 +72,9 @@ function parseMargins(v: unknown): PageSetup["margins"] {
 }
 
 /**
- * The page setup of the document, stored on the RootNode. `null` means the
- * document is pageless, which is how documents without the state load.
+ * The page setup of the document, stored on the RootNode. Documents without the
+ * state load with {@link DEFAULT_PAGE_SETUP}; `null` means the document is
+ * pageless.
  */
 export const pageSetupState = createState("pageSetup", {
   isEqual: (a: null | PageSetup, b: null | PageSetup) =>
@@ -86,6 +87,9 @@ export const pageSetupState = createState("pageSetup", {
       slotSetupIsEqual(a.header, b.header) &&
       slotSetupIsEqual(a.footer, b.footer)),
   parse: (v): PageSetup | null => {
+    if (v === null) {
+      return null;
+    }
     if (v && typeof v === "object" && !Array.isArray(v)) {
       const obj: { [k in string]?: unknown } = v;
       return {
@@ -96,7 +100,7 @@ export const pageSetupState = createState("pageSetup", {
         footer: parseSlotSetup(obj.footer),
       };
     }
-    return null;
+    return DEFAULT_PAGE_SETUP;
   },
 });
 
