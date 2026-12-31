@@ -445,9 +445,16 @@ export class PagesLayout {
       }
     }
     const floatBottom = this.measureFloats(geom, writes, breakShifts);
+    // manual page breaks or floats changing in this pass mean the layout is
+    // still converging, not oscillating on page count alone
+    const layoutChanged = writes.length > 0;
+    if (layoutChanged) {
+      this.pinnedCount = null;
+      this.recentCounts = [];
+    }
     let count = computePageCount(Math.max(rootTop + root.offsetHeight + shift, floatBottom), geom, this.breaks.length);
     if (this.pinnedCount !== null) count = this.pinnedCount;
-    if (count !== this.pageCount) writes.unshift(() => this.applyPageCount(count));
+    if (count !== this.pageCount) writes.unshift(() => this.applyPageCount(count, !layoutChanged));
     this.measureBlankSoftLines(geom, rootTop, writes);
     if (writes.length > 0) this.scheduleWrites(writes);
   }
@@ -651,16 +658,18 @@ export class PagesLayout {
     this.measureRafIds.push(this.win.requestAnimationFrame(() => this.measureZoom()));
   }
 
-  private applyPageCount(count: number): void {
-    this.recentCounts.push(count);
-    if (this.recentCounts.length > 4) this.recentCounts.shift();
-    const [a, b, c, d] = this.recentCounts;
-    if (this.recentCounts.length === 4 && a !== b && a === c && b === d && this.pinnedCount === null) {
-      // adding a break pushes content past the next boundary and removing it
-      // pulls it back: settle on the larger count
-      this.pinnedCount = Math.max(a, b);
-      count = this.pinnedCount;
-      if (IS_DEV) console.warn(`PagesLayout: page count oscillated between ${a} and ${b}; pinned to ${count}`);
+  private applyPageCount(count: number, trackOscillation = true): void {
+    if (trackOscillation) {
+      this.recentCounts.push(count);
+      if (this.recentCounts.length > 4) this.recentCounts.shift();
+      const [a, b, c, d] = this.recentCounts;
+      if (this.recentCounts.length === 4 && a !== b && a === c && b === d && this.pinnedCount === null) {
+        // adding a break pushes content past the next boundary and removing it
+        // pulls it back: settle on the larger count
+        this.pinnedCount = Math.max(a, b);
+        count = this.pinnedCount;
+        if (IS_DEV) console.warn(`PagesLayout: page count oscillated between ${a} and ${b}; pinned to ${count}`);
+      }
     }
     const doc = this.rootElement.ownerDocument;
     while (this.breaks.length < count - 1) {
