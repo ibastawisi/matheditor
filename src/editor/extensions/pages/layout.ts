@@ -31,7 +31,7 @@ export interface PagesLayoutOptions {
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 /** Writes per settle window before the layout stops chasing itself */
-const MAX_PASSES_PER_BURST = 8;
+const MAX_PASSES_PER_BURST = 24;
 /** Idle time after which the pass counter resets */
 const BURST_WINDOW_MS = 250;
 /** Ignore sub-pixel jitter when deciding whether to rewrite a margin */
@@ -315,7 +315,7 @@ export class PagesLayout {
    * measured too, which printing must not do.
    */
   flush({ zoom = false }: { zoom?: boolean } = {}): void {
-    for (let pass = 0; pass < 4 && !this.disposed; pass++) {
+    for (let pass = 0; pass < 12 && !this.disposed; pass++) {
       if (this.writeRafId !== null) {
         this.win.cancelAnimationFrame(this.writeRafId);
         this.writeRafId = null;
@@ -398,14 +398,13 @@ export class PagesLayout {
     const root = this.rootElement;
     const rootTop = root.offsetTop;
     const writes: (() => void)[] = [];
-    const floatBottom = this.measureFloats(geom, writes);
-    const countAt = writes.length;
     const breaks = this.getPageBreaks()
       .map((pageBreak) => ({ ...pageBreak, top: pageBreak.el.offsetTop }))
       .sort((a, b) => a.top - b.top);
-    // a margin that changes moves every later break: measure them where they
-    // will be, so that one pass places them all
+    // a margin that changes moves every later break (and every float after it):
+    // measure them where they will be, so that one pass places them all
     let shift = 0;
+    const breakShifts: { after: number; shift: number }[] = [];
     // where the blocks after a break start now: past a margin that ends inside
     // a band, they flow below the band, as if the margin were already right
     const flowTop = (y: number) => {
@@ -431,6 +430,7 @@ export class PagesLayout {
       const marginBottom = isLast ? 0 : computePageBreakMarginBottom(rootTop + top + shift, height, geom);
       const bottom = rootTop + top + height;
       shift = bottom + shift + marginBottom - flowTop(bottom + current);
+      breakShifts.push({ after: bottom, shift });
       if (Math.abs(marginBottom - current) > MARGIN_EPSILON) {
         writes.push(() => {
           el.dataset.pageBreakMargin = String(marginBottom);
@@ -444,9 +444,10 @@ export class PagesLayout {
         });
       }
     }
+    const floatBottom = this.measureFloats(geom, writes, breakShifts);
     let count = computePageCount(Math.max(rootTop + root.offsetHeight + shift, floatBottom), geom, this.breaks.length);
     if (this.pinnedCount !== null) count = this.pinnedCount;
-    if (count !== this.pageCount) writes.splice(countAt, 0, () => this.applyPageCount(count));
+    if (count !== this.pageCount) writes.unshift(() => this.applyPageCount(count));
     this.measureBlankSoftLines(geom, rootTop, writes);
     if (writes.length > 0) this.scheduleWrites(writes);
   }
@@ -519,7 +520,11 @@ export class PagesLayout {
    * float on the same side, and queues the writes that move the element over
    * its stand-in. Returns the bottom of the lowest stand-in.
    */
-  private measureFloats(geom: PageGeometry, writes: (() => void)[]): number {
+  private measureFloats(
+    geom: PageGeometry,
+    writes: (() => void)[],
+    breakShifts: { after: number; shift: number }[] = []
+  ): number {
     const hostRect = this.host.getBoundingClientRect();
     const zoom = this.zoom || 1;
     const anchors: { el: HTMLElement; side: "left" | "right"; top: number; left: number; width: number; height: number }[] = [];
@@ -527,10 +532,17 @@ export class PagesLayout {
       const rect = el.getBoundingClientRect();
       // an element that Lexical created again has lost its offset
       const offset = el.hasAttribute(FLOAT_PLACED_ATTRIBUTE) ? this.placedFloats.get(el) : undefined;
+      let anchorTop = (rect.top - hostRect.top) / zoom - (offset?.y ?? 0);
+      let breakShift = 0;
+      for (const b of breakShifts) {
+        if (b.after <= anchorTop) breakShift = b.shift;
+        else break;
+      }
+      anchorTop += breakShift;
       anchors.push({
         el,
         side: el.classList.contains("LexicalTheme__floatLeft") ? "left" : "right",
-        top: (rect.top - hostRect.top) / zoom - (offset?.y ?? 0),
+        top: anchorTop,
         left: (rect.left - hostRect.left) / zoom - (offset?.x ?? 0),
         width: rect.width / zoom,
         height: rect.height / zoom,
@@ -555,7 +567,7 @@ export class PagesLayout {
         const contentHeight = pageContentHeight(geom, pageIndex);
         // whatever is taller than a page overflows the band, as it would in print
         height = Math.min(height, contentHeight);
-        top = Math.round(Math.max(top, pageTop, sideBottoms.get(`${pageIndex}:${anchor.side}`) ?? pageTop));
+        top = Math.ceil(Math.max(top, pageTop, sideBottoms.get(`${pageIndex}:${anchor.side}`) ?? pageTop));
         if (top + height <= pageTop + contentHeight) break;
         pageIndex++;
         top = pageContentTop(pageIndex, geom);
@@ -807,7 +819,8 @@ export class PagesLayout {
       const now = this.win.performance.now();
       if (now - this.lastPassAt > BURST_WINDOW_MS) this.passes = 0;
       this.lastPassAt = now;
-      if (++this.passes > MAX_PASSES_PER_BURST) {
+      const maxPasses = Math.max(MAX_PASSES_PER_BURST, this.placedFloats.size * 4 + 8);
+      if (++this.passes > maxPasses) {
         if (IS_DEV) console.warn("PagesLayout: layout did not settle; waiting for the next edit");
         this.dropped = true;
         return;

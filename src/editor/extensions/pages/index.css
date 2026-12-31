@@ -190,6 +190,12 @@
   margin: var(--page-float-y, 0px) 0 0 var(--page-float-x, 0px);
 }
 
+/* Position: absolute resolves max-width: 50% against the full page width
+   (including margins); keep floated images capped at half the content width */
+.Pages__host:has(> .Pages__layer) :is(.editor-input, .document-container) .LexicalTheme__image:is(.LexicalTheme__floatLeft, .LexicalTheme__floatRight):not(:is(td, th, .LexicalTheme__layoutItem, .LexicalTheme__floatLeft, .LexicalTheme__floatRight, [data-lexical-decorator]) *) {
+  max-width: calc((var(--page-width) - var(--page-margin-left) - var(--page-margin-right)) / 2);
+}
+
 .Pages__float {
   box-sizing: border-box;
 }
@@ -251,9 +257,12 @@
    pageless label is replaced by a selection affordance */
 .Pages__host [type='page-break'] {
   /* a formatting context, so that its margins do not collapse through it and
-     move it away from where its stretched margin was measured from */
+     move it away from where its stretched margin was measured from; width: auto
+     with min-width: 1px lets it sit beside an adjacent floated image without
+     dropping below it, while still refusing to fit beside a full-width break */
   display: flow-root;
-  width: 100%;
+  width: auto;
+  min-width: 1px;
   height: 0;
   padding: 0;
   margin: 0;
