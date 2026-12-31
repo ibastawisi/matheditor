@@ -12,6 +12,7 @@ import type {
   LocalDocumentRevision,
 } from "@/types";
 import { fetchApi, fetchJson } from "./api";
+import { ensureLocalAssetsUploaded } from "./assets";
 import { announceError, withProgress } from "./feedback";
 import { queryKeys } from "./keys";
 
@@ -97,17 +98,18 @@ export const useCreateCloudRevision = () => {
 
   return useMutation({
     mutationFn: (revision: EditorDocumentRevision) =>
-      withProgress(() =>
-        fetchApi<CloudDocumentRevision>(
+      withProgress(async () => {
+        const data = revision.data ? await ensureLocalAssetsUploaded(revision.data) : revision.data;
+        return fetchApi<CloudDocumentRevision>(
           "/api/revisions",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(revision),
+            body: JSON.stringify({ ...revision, data }),
           },
           "failed to create revision"
-        )
-      ),
+        );
+      }),
     onSuccess: (data) => {
       queryClient.setQueryData<CloudDocument[]>(
         queryKeys.documents.cloud(),

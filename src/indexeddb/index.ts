@@ -22,9 +22,17 @@ export function getStore<T>(storeName: string) {
 }
 
 
+export interface LocalAsset {
+  src: string;
+  mimeType: string;
+  data: ArrayBuffer;
+  updatedAt: string;
+  synced?: boolean;
+}
+
 const idbConfig = {
   databaseName: "matheditor",
-  version: 2,
+  version: 3,
   stores: [
     {
       name: "documents",
@@ -46,13 +54,19 @@ const idbConfig = {
         { name: "documentId", keyPath: "documentId" },
         { name: "createdAt", keyPath: "createdAt" },
       ],
-    }
+    },
+    {
+      name: "assets",
+      id: { keyPath: "src" },
+      indices: [],
+    },
   ],
 };
 
 if (typeof window !== "undefined") setupIndexedDB(idbConfig).catch(console.error);
 export const documentDB = getStore<EditorDocument>("documents");
 export const revisionDB = getStore<EditorDocumentRevision>("revisions");
+export const assetDB = getStore<LocalAsset>("assets");
 
 export default documentDB;
 

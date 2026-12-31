@@ -63,6 +63,7 @@
     "docx": "^9.3.0",
     "entities": "^2.2.0",
     "image-size": "^2.0.1",
+    "jszip": "^3.10.2",
     "lexical": "^0.52.0",
     "linkedom": "^0.18.9",
     "mathlive": "^0.104.1",

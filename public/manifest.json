@@ -53,6 +53,9 @@
     {
       "action": "/",
       "accept": {
+        "application/vnd.matheditor+zip": [
+          ".me"
+        ],
         "text/x-troff-me": [
           ".me"
         ]

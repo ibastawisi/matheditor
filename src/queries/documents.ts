@@ -23,6 +23,7 @@ import type {
   UserDocument,
 } from "@/types";
 import { fetchApi, fetchJson } from "./api";
+import { ensureLocalAssetsUploaded } from "./assets";
 import { announceError, withProgress } from "./feedback";
 import { getQueryClient } from "./client";
 import { queryKeys } from "./keys";
@@ -396,6 +397,9 @@ export const useUpdateLocalDocument = () => {
           (prev ?? []).map((doc) => (doc.id === id ? { ...doc, ...patch } : doc))
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.document.local(id) });
+      if (patch.revisions) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.revisions.localByDocument(id) });
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.storage.local() });
     },
   });
@@ -428,17 +432,18 @@ export const useCreateCloudDocument = () => {
 
   return useMutation({
     mutationFn: (input: DocumentCreateInput) =>
-      withProgress(() =>
-        fetchApi<CloudDocument>(
+      withProgress(async () => {
+        const data = input.data ? await ensureLocalAssetsUploaded(input.data) : input.data;
+        return fetchApi<CloudDocument>(
           "/api/documents",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(input),
+            body: JSON.stringify({ ...input, data }),
           },
           "failed to create document"
-        )
-      ),
+        );
+      }),
     onSuccess: (data) => {
       queryClient.setQueryData<CloudDocument[]>(
         queryKeys.documents.cloud(),
@@ -457,17 +462,18 @@ export const useUpdateCloudDocument = () => {
 
   return useMutation({
     mutationFn: ({ id, partial }: { id: string; partial: DocumentUpdateInput }) =>
-      withProgress(() =>
-        fetchApi<CloudDocument>(
+      withProgress(async () => {
+        const data = partial.data ? await ensureLocalAssetsUploaded(partial.data) : partial.data;
+        return fetchApi<CloudDocument>(
           `/api/documents/${id}`,
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(partial),
+            body: JSON.stringify(partial.data ? { ...partial, data } : partial),
           },
           "failed to update document"
-        )
-      ),
+        );
+      }),
     onSuccess: (data) => {
       queryClient.setQueryData<CloudDocument[]>(
         queryKeys.documents.cloud(),

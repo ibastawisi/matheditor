@@ -66,3 +66,18 @@ export {
   inlineSvgQueryOptions,
   requestImageUpload,
 } from "./images";
+export {
+  ensureLocalAssetsUploaded,
+  fetchAssetForArchive,
+  getLocalAsset,
+  getLocalAssetObjectUrl,
+  saveLocalAsset,
+  saveLocalAssets,
+} from "./assets";
+export {
+  buildBackupDocumentForUserDocument,
+  collectAllBackupDocuments,
+  exportFullBackupArchive,
+  exportSingleDocumentArchive,
+  triggerBlobDownload,
+} from "./backup";
