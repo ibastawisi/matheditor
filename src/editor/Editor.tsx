@@ -35,8 +35,12 @@ export const Editor: React.FC<React.PropsWithChildren<{
       <ToolbarComponent />
       {/* the editor root's parent hosts the pages of a paged document */}
       <div className="document-pages">
-        <ContentEditable className="document-container editor-input" ariaLabel="editor input" />
+        <ContentEditable
+          className="document-container editor-input"
+          ariaLabel="editor input"
+        />
       </div>
+      <Box sx={{ py: 1, displayPrint: "none" }} />
       {onChange && <OnChangeListener onChange={onChange} />}
       {/* plugins that draw over the document, positioned against the container */}
       {children}

@@ -63,7 +63,8 @@ export default function ViewDocumentInfo({ cloudDocument, user, container }: { c
           position: 'sticky',
           top: 0,
           zIndex: 2,
-          py: 1,
+          pt: 2,
+          pb: 1,
           bgcolor: 'background.paper',
           backgroundImage: 'var(--Paper-overlay)',
         }}
