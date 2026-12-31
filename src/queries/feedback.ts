@@ -16,11 +16,15 @@ export const announceError = (error: unknown): AppError => {
   return appError;
 };
 
+let activeProgressCount = 0;
+
 export const withProgress = async <T>(fn: () => Promise<T>): Promise<T> => {
-  NProgress.start();
+  if (activeProgressCount === 0) NProgress.start();
+  activeProgressCount += 1;
   try {
     return await fn();
   } finally {
-    NProgress.done();
+    activeProgressCount = Math.max(0, activeProgressCount - 1);
+    if (activeProgressCount === 0) NProgress.done();
   }
 };

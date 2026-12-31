@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { assetDB } from "@/indexeddb";
 import type { GetImageSignedUrlResponse, PostImageUploadResponse } from "@/types";
 import { fetchApi } from "./api";
 import { queryKeys } from "./keys";
@@ -29,7 +30,22 @@ export const inlineSvgQueryOptions = (src: string, signedUrl: string) =>
     queryFn: async ({ signal }): Promise<string | null> => {
       const response = await fetch(signedUrl, { signal });
       if (!response.ok) return null;
-      return response.text();
+      const svgText = await response.text();
+      if (typeof window !== "undefined" && !signedUrl.startsWith("blob:")) {
+        const bytes = new TextEncoder().encode(svgText);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        void assetDB
+          .update({
+            src,
+            mimeType: "image/svg+xml",
+            data: copy.buffer,
+            updatedAt: new Date().toISOString(),
+            synced: true,
+          })
+          .catch(() => {});
+      }
+      return svgText;
     },
   });
 

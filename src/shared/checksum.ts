@@ -1,31 +1,12 @@
 import type { CloudDocument, LocalDocument, UserDocumentRevision } from "@/types";
 import {
-  getDataUrlMimeType,
+  decodeDataUrlBytes,
   getImageExtension,
   getStoredImageSrc,
   isDataUrl,
+  sha256Hex,
   transformImageSources,
 } from "./storage";
-
-const decodeDataUrlBytes = (src: string): { mimeType: string; bytes: Uint8Array } => {
-  const comma = src.indexOf(",");
-  const header = src.slice(5, comma);
-  const payload = src.slice(comma + 1);
-  const mimeType = getDataUrlMimeType(src) || "application/octet-stream";
-  const isBase64 = header.split(";").includes("base64");
-  if (isBase64) {
-    const binary = atob(payload.replace(/\s/g, ""));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return { mimeType, bytes };
-  }
-  return { mimeType, bytes: new TextEncoder().encode(decodeURIComponent(payload)) };
-};
-
-const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes as BufferSource);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-};
 
 const normalizeValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(normalizeValue);

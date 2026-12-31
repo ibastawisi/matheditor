@@ -4,17 +4,25 @@ import RouterLink from 'next/link'
 import { useAppStore } from '@/store';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  queryKeys,
+  exportFullBackupArchive,
+  saveLocalAssets,
+  triggerBlobDownload,
   useCreateLocalDocument,
   useDocuments,
   useSession,
   useUpdateLocalDocument,
+  withProgress,
 } from '@/queries';
 import DocumentCard from "../DocumentCard";
-import { memo, Suspense, useEffect } from "react";
+import { memo, Suspense, useEffect, useState } from "react";
 import { BackupDocument, User, UserDocument } from '@/types';
 import { validate } from "uuid";
-import documentDB, { revisionDB } from '@/indexeddb';
+import documentDB from '@/indexeddb';
+import {
+  collectReferencedAssetSources,
+  unpackMeArchive,
+  type BundledAsset,
+} from '@/shared/meArchive';
 import Grid from '@mui/material/Grid';
 import { Box, Avatar, Button, Typography, Card, CardActionArea, CardHeader, Pagination } from '@mui/material';
 import { PostAdd, UploadFile, Help, Storage, Science, Pageview } from '@mui/icons-material';
@@ -33,6 +41,8 @@ const Documents: React.FC<{ staticDocuments: UserDocument[] }> = ({ staticDocume
   const { documents, isInitialized: initialized } = useDocuments();
   const { mutateAsync: updateLocalDocument } = useUpdateLocalDocument();
   const { mutateAsync: createLocalDocument } = useCreateLocalDocument();
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const router = useRouter();
   const navigate = (path: string) => router.push(path);
 
@@ -49,95 +59,145 @@ const Documents: React.FC<{ staticDocuments: UserDocument[] }> = ({ staticDocume
   }, []);
 
   const handleFilesChange = async (files: FileList | File[] | null) => {
-    if (!files?.length) return;
-    for (const file of files) await loadFromFile(file, files.length === 1);
+    const list = files ? Array.from(files) : [];
+    if (!list.length || isImporting) return;
+    setIsImporting(true);
+    try {
+      await withProgress(async () => {
+        for (const file of list) {
+          await loadFromFile(file, list.length === 1);
+        }
+      });
+    } finally {
+      setIsImporting(false);
+    }
   }
 
   async function loadFromFile(file: File, shouldNavigate?: boolean) {
-    const reader = new FileReader();
-    reader.readAsText(file);
-    await new Promise<void>(resolve => {
-      reader.onload = async () => {
-        try {
-          const data: BackupDocument | BackupDocument[] = JSON.parse(reader.result as string);
-          if (!Array.isArray(data)) {
-            validate(data.id) && (await addDocument(data, shouldNavigate));
-          } else {
-            for (const document of data) {
-              validate(document.id) && (await addDocument(document));
-            }
-          }
-        } catch (error) {
-          enqueueSnackbar("Invalid file", { description: "Please select a valid .me file" });
-        } finally {
-          resolve();
-        }
+    try {
+      const unpacked = await unpackMeArchive(file);
+      const assetMap = new Map<string, BundledAsset>(
+        unpacked.assets.map((asset) => [asset.src, asset])
+      );
+      const validDocs = unpacked.documents.filter((doc) => doc && validate(doc.id));
+      if (validDocs.length === 0 && unpacked.documents.length > 0) {
+        enqueueSnackbar("Invalid file", { description: "Please select a valid .me file" });
+        return;
       }
-    })
+      const navigateSingle = shouldNavigate && validDocs.length === 1;
+      let importedCount = 0;
+      for (const document of validDocs) {
+        const added = await addDocument(document, assetMap, navigateSingle);
+        if (added) importedCount += 1;
+      }
+      if (importedCount > 0 && !navigateSingle) {
+        enqueueSnackbar(
+          `Imported ${importedCount} document${importedCount === 1 ? "" : "s"}`,
+          { variant: "success" }
+        );
+      }
+    } catch {
+      enqueueSnackbar("Invalid file", { description: "Please select a valid .me file" });
+    }
   }
 
-  async function addDocument(document: BackupDocument, shouldNavigate?: boolean) {
+  async function addDocument(
+    document: BackupDocument,
+    assetMap: Map<string, BundledAsset>,
+    shouldNavigate?: boolean
+  ): Promise<boolean> {
     const revisions = document.revisions || [];
     if (!document.head) document.head = uuid();
     const isHeadLocalRevision = !!revisions.find(revision => revision.id === document.head);
-    if (!isHeadLocalRevision) {
-      document.revisions = [
-        {
-          id: document.head,
-          documentId: document.id,
-          data: document.data,
-          createdAt: document.updatedAt
-        },
-        ...revisions
-      ];
-    }
-    const localDocs = queryClient.getQueryData<{ id: string }[]>(queryKeys.documents.local()) ?? [];
-    if (localDocs.some(d => d.id === document.id)) {
+    const normalizedDocument: BackupDocument = isHeadLocalRevision
+      ? { ...document, revisions }
+      : {
+          ...document,
+          revisions: [
+            {
+              id: document.head,
+              documentId: document.id,
+              checksum: document.checksum,
+              data: document.data,
+              createdAt: document.updatedAt,
+            },
+            ...revisions,
+          ],
+        };
+
+    const existing = await documentDB.getByID(normalizedDocument.id).catch(() => undefined);
+    const persistReferencedAssets = async () => {
+      if (!assetMap.size) return;
+      const referenced = collectReferencedAssetSources([normalizedDocument]);
+      const matchingAssets: BundledAsset[] = [];
+      for (const src of referenced) {
+        const asset = assetMap.get(src);
+        if (asset) matchingAssets.push(asset);
+      }
+      if (matchingAssets.length > 0) {
+        await saveLocalAssets(matchingAssets, false);
+      }
+    };
+
+    if (existing) {
       const confirmed = await alert({
         title: `Document already exists`,
-        description: `Do you want to overwrite ${document.name}?`,
+        description: `Do you want to overwrite ${normalizedDocument.name}?`,
         confirmText: "Overwrite",
       });
-      if (confirmed) {
-        updateLocalDocument({ id: document.id, partial: document })
-          .then(() => { if (shouldNavigate) navigate(`/edit/${document.id}`); })
-          .catch(() => {});
+      if (!confirmed) return false;
+      await persistReferencedAssets();
+      try {
+        await updateLocalDocument({ id: normalizedDocument.id, partial: normalizedDocument });
+        if (shouldNavigate) navigate(`/edit/${normalizedDocument.id}`);
+        return true;
+      } catch {
+        return false;
       }
-    } else {
-      createLocalDocument(document)
-        .then(() => { shouldNavigate && navigate(`/edit/${document.id}`); })
-        .catch(() => {});
+    }
+
+    await persistReferencedAssets();
+    try {
+      await createLocalDocument(normalizedDocument);
+      if (shouldNavigate) navigate(`/edit/${normalizedDocument.id}`);
+      return true;
+    } catch {
+      return false;
     }
   }
 
   async function backup() {
+    if (isBackingUp) return;
+    setIsBackingUp(true);
     try {
-      const documents = await documentDB.getAll();
-      const revisions = await revisionDB.getAll();
-      const data: BackupDocument[] = documents.map(document => ({
-        ...document,
-        revisions: revisions.filter(revision => revision.documentId === document.id && revision.id !== document.head)
-      }));
+      await withProgress(async () => {
+        const exported = await exportFullBackupArchive(queryClient, user);
+        const now = new Date();
+        triggerBlobDownload(exported.blob, `${now.toISOString()}.me`);
 
-      const blob = new Blob([JSON.stringify(data)], { type: "text/json" });
-      const link = window.document.createElement("a");
+        const notes: string[] = [];
+        if (exported.offlineCloudSkipped) {
+          notes.push("You are offline, so only local documents were included");
+        } else if (exported.skippedCloudCount > 0) {
+          notes.push(`${exported.skippedCloudCount} cloud document(s) could not be fetched`);
+        }
+        if (exported.missingAssets.length > 0) {
+          notes.push(`${exported.missingAssets.length} remote asset(s) could not be bundled`);
+        }
 
-      const now = new Date();
-      link.download = now.toISOString() + ".me";
-      link.href = window.URL.createObjectURL(blob);
-      link.dataset.downloadurl = ["text/json", link.download, link.href].join(":");
-
-      const evt = new MouseEvent("click", {
-        view: window,
-        bubbles: true,
-        cancelable: true,
+        enqueueSnackbar(
+          `Backup saved (${exported.documentCount} document${exported.documentCount === 1 ? "" : "s"})`,
+          {
+            variant: notes.length > 0 ? "warning" : "success",
+            description: notes.length > 0 ? notes.join(". ") : undefined,
+          }
+        );
       });
-
-      link.dispatchEvent(evt);
-      link.remove();
-    } catch (error) {
-      enqueueSnackbar("Backup failed", { description: "Please try again" });
-    };
+    } catch {
+      enqueueSnackbar("Backup failed", { variant: "error", description: "Please try again" });
+    } finally {
+      setIsBackingUp(false);
+    }
   };
 
   const [sort, setSort] = useLocalStorage("sort", { key: "updatedAt", direction: "desc" });
@@ -158,11 +218,20 @@ const Documents: React.FC<{ staticDocuments: UserDocument[] }> = ({ staticDocume
         <Typography variant="h6" component="h2" sx={{ display: { xs: 'none', sm: 'block' } }}>Documents</Typography>
         <Box sx={{ display: "flex", gap: 0.5, width: ["100%","auto"], justifyContent: "center", mb: 1 }}>
           <Box sx={{ display: "flex", gap: 0.5, justifyContent: "center" }}>
-            <Button variant="outlined" sx={{ px: 1, "& .MuiButton-startIcon": { ml: 0 }}} startIcon={<UploadFile />} component="label">
+            <Button variant="outlined" disabled={isImporting} sx={{ px: 1, "& .MuiButton-startIcon": { ml: 0 }}} startIcon={<UploadFile />} component="label">
               Import
-              <input type="file" hidden accept=".me" multiple onChange={e => handleFilesChange(e.target.files)} />
+              <input
+                type="file"
+                hidden
+                accept=".me"
+                multiple
+                onChange={e => {
+                  void handleFilesChange(e.target.files);
+                  e.target.value = "";
+                }}
+              />
             </Button>
-            <Button variant="outlined" sx={{ px: 1, "& .MuiButton-startIcon": { ml: 0 } }} startIcon={<Storage />} onClick={backup}>
+            <Button variant="outlined" disabled={isBackingUp} sx={{ px: 1, "& .MuiButton-startIcon": { ml: 0 } }} startIcon={<Storage />} onClick={backup}>
               Backup
             </Button>
           </Box>

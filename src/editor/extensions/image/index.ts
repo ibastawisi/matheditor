@@ -287,6 +287,7 @@ export function registerStorageService(editor: LexicalEditor, Klass: Klass<Image
         }
       } else if (src.startsWith("data:image/")) {
         if (!uploadImage || !getImageSignedUrl) return;
+        if (typeof navigator !== "undefined" && !navigator.onLine) return;
         const header = src.split(",")[0];
         const mimeType = header.split(";")[0].split(":")[1];
         const extension = mimeType.split("/")[1].split("+")[0];
@@ -332,6 +333,7 @@ export function registerStorageService(editor: LexicalEditor, Klass: Klass<Image
             if (!getImageSignedUrl || node.getSignedUrl()) continue;
           } else if (src.startsWith("data:image/")) {
             if (!uploadImage || !getImageSignedUrl) continue;
+            if (typeof navigator !== "undefined" && !navigator.onLine) continue;
           } else {
             continue;
           }

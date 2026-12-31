@@ -71,8 +71,6 @@ export async function getConnection(config?: IndexedDBConfig): Promise<IDBDataba
             });
           }
         });
-        db.close();
-        resolve(db);
       };
     } else {
       reject("Failed to connect");
@@ -163,6 +161,7 @@ export function getActions<T>(currentStore: string) {
     },
 
     addMany(values: T[], keys?: any[]) {
+      if (!values.length) return Promise.resolve([]);
       return new Promise<number[]>((resolve, reject) => {
         getConnection()
           .then(db => {
