@@ -159,6 +159,9 @@ export class ImageNode extends ElementNode {
     const img = document.createElement("img");
     const signedUrl = this.getSignedUrl();
     if (signedUrl) {
+      if (!signedUrl.startsWith("data:") && !signedUrl.startsWith("blob:")) {
+        img.crossOrigin = "anonymous";
+      }
       img.src = signedUrl;
     } else if (this.getSrc().startsWith("/images/")) {
       img.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";

@@ -133,7 +133,7 @@ export const fetchAssetForArchive = async (
     try {
       const fileName = src.slice(STORED_IMAGE_PREFIX.length);
       const signedUrl = await getQueryClient().query(imageSignedUrlQueryOptions(fileName));
-      const response = await fetch(signedUrl);
+      const response = await fetch(signedUrl, { cache: "no-store" });
       if (!response.ok) return null;
       const buffer = await response.arrayBuffer();
       const headerType = response.headers.get("content-type")?.split(";")[0]?.trim();
@@ -163,7 +163,7 @@ export const fetchAssetForArchive = async (
     }
 
     try {
-      const response = await fetch(src);
+      const response = await fetch(src, { cache: "no-store" });
       if (!response.ok) return null;
       const headerType = response.headers.get("content-type")?.split(";")[0]?.trim();
       const inferredType = getImageMimeType(src.split("?")[0].split("#")[0]);
